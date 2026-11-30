@@ -482,6 +482,34 @@ class TerminalSession extends ChangeNotifier {
         });
   }
 
+  /// Разорвать активное или устанавливаемое соединение, оставив вкладку открытой.
+  void disconnect() {
+    if (_disposed) return;
+    if (_status != SessionStatus.ready &&
+        _status != SessionStatus.connecting &&
+        !_connecting) {
+      return;
+    }
+    final wasConnecting = _connecting || _status == SessionStatus.connecting;
+    _gen++;
+    _connecting = false;
+    final cancel = _cancelAttempt;
+    _cancelAttempt = null;
+    if (cancel != null && !cancel.isCompleted) cancel.complete();
+    _closeLocalEdits();
+    _teardown();
+    terminal.onOutput = null;
+    lastFailure = null;
+    droppedAfterReady = false;
+    _info(
+      wasConnecting
+          ? _strings().terminalCancelled
+          : _strings().terminalSessionEnded,
+    );
+    _setStatus(SessionStatus.closed);
+    _offerReconnect();
+  }
+
   @override
   void dispose() {
     if (_disposed) return;

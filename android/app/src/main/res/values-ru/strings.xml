@@ -4,4 +4,5 @@
     <string name="ssh_channel_name">SSH фоновое соединение</string>
     <string name="ssh_channel_description">Поддержание активных SSH-сессий в фоновом режиме</string>
     <string name="ssh_notification_text">Соединение активно в фоне</string>
+    <string name="ssh_disconnect">Отключиться</string>
 </resources>

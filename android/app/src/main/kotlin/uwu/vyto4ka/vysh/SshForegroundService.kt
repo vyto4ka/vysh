@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -25,6 +26,8 @@ class SshForegroundService : Service() {
     companion object {
         private const val CHANNEL_ID = "vysh_ssh_foreground"
         private const val NOTIFICATION_ID = 40401
+        private const val ACTION_DISCONNECT = "uwu.vyto4ka.vysh.ACTION_DISCONNECT"
+        private const val REQUEST_DISCONNECT = 1
 
         /// Wake lock берётся на этот срок и продлевается чуть раньше.
         private const val WAKE_LOCK_MS = 30 * 60 * 1000L
@@ -32,6 +35,9 @@ class SshForegroundService : Service() {
 
         @Volatile
         private var running = false
+
+        @Volatile
+        var onDisconnect: (() -> Unit)? = null
 
         fun start(context: Context, hostTitle: String? = null): Boolean {
             if (running) {
@@ -69,6 +75,8 @@ class SshForegroundService : Service() {
         }
 
         private fun buildNotification(context: Context, hostTitle: String): Notification {
+            val immutableFlag =
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
             val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
                 this.flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
             }
@@ -77,9 +85,24 @@ class SshForegroundService : Service() {
                     context,
                     0,
                     launchIntent,
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
+                    immutableFlag
                 )
             } else null
+
+            val disconnectIntent = Intent(context, SshForegroundService::class.java).apply {
+                action = ACTION_DISCONNECT
+            }
+            val disconnectPendingIntent = PendingIntent.getService(
+                context,
+                REQUEST_DISCONNECT,
+                disconnectIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or immutableFlag
+            )
+            val disconnectAction = Notification.Action.Builder(
+                null as Icon?,
+                context.getString(R.string.ssh_disconnect),
+                disconnectPendingIntent
+            ).build()
 
             val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 Notification.Builder(context, CHANNEL_ID)
@@ -93,6 +116,7 @@ class SshForegroundService : Service() {
                 .setContentText(context.getString(R.string.ssh_notification_text))
                 .setSmallIcon(R.drawable.ic_stat_vysh)
                 .setOngoing(true)
+                .addAction(disconnectAction)
 
             if (pendingIntent != null) {
                 builder.setContentIntent(pendingIntent)
@@ -119,6 +143,21 @@ class SshForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_DISCONNECT) {
+            running = false
+            handler.removeCallbacks(renew)
+            releaseWakeLock()
+            onDisconnect?.invoke()
+            try {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+            } catch (_: Exception) {}
+            try {
+                getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
+            } catch (_: Exception) {}
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
         val title = intent?.getStringExtra("title") ?: getString(R.string.ssh_connected)
         val notification = buildNotification(this, title)
 
@@ -164,11 +203,15 @@ class SshForegroundService : Service() {
     override fun onDestroy() {
         running = false
         handler.removeCallbacks(renew)
+        releaseWakeLock()
+        super.onDestroy()
+    }
+
+    private fun releaseWakeLock() {
         try {
             if (wakeLock?.isHeld == true) wakeLock?.release()
         } catch (_: Exception) {}
         wakeLock = null
-        super.onDestroy()
     }
 
     private fun acquireWakeLock() {

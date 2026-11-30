@@ -33,13 +33,23 @@ class MainActivity : FlutterActivity() {
     private val manageStorageRequest = 4044
     private val browseStoragePermissionRequest = 4045
     private var notificationsAsked = false
+    private var wakelockChannel: MethodChannel? = null
+    private val disconnectFromNotification: () -> Unit = {
+        runOnUiThread {
+            wakelockChannel?.invokeMethod("disconnect", null)
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
         // Канал прежнего названия: wake lock теперь держит сам сервис,
-        // Dart только сообщает, есть ли живые сессии.
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName).setMethodCallHandler { call, result ->
+        // Dart только сообщает, есть ли живые сессии, и принимает команду
+        // отключения по кнопке в уведомлении.
+        val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+        wakelockChannel = channel
+        SshForegroundService.onDisconnect = disconnectFromNotification
+        channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "acquire" -> {
                     requestNotificationsOnce()
@@ -278,6 +288,11 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         // SSH-сессии живут в Dart-движке этой Activity и погибают вместе с ней:
         // держать процесс дальше незачем.
+        if (SshForegroundService.onDisconnect === disconnectFromNotification) {
+            SshForegroundService.onDisconnect = null
+        }
+        wakelockChannel?.setMethodCallHandler(null)
+        wakelockChannel = null
         SshForegroundService.stop(this)
         pendingSaveDocument?.error("CANCELLED", "Activity destroyed", null)
         pendingSaveDocument = null

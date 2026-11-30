@@ -7,4 +7,7 @@ abstract interface class BackgroundSessions {
 
   /// Живых сессий не осталось.
   void idle();
+
+  /// Обработчик кнопки «Отключиться» в системном уведомлении.
+  void setDisconnectHandler(void Function()? onDisconnect);
 }

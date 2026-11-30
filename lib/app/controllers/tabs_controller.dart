@@ -27,9 +27,15 @@ final tabsProvider = NotifierProvider<TabsController, TabsState>(
 
 class TabsController extends Notifier<TabsState> {
   Map<String, TerminalSession> get _sessions => ref.read(sessionsProvider);
+  int _openBatch = 0;
 
   @override
-  TabsState build() => const TabsState();
+  TabsState build() {
+    final bg = ref.read(backgroundSessionsProvider);
+    bg.setDisconnectHandler(disconnectAll);
+    ref.onDispose(() => bg.setDisconnectHandler(null));
+    return const TabsState();
+  }
 
   TerminalSession? sessionOf(String tabId) => _sessions[tabId];
 
@@ -80,8 +86,13 @@ class TabsController extends Notifier<TabsState> {
       tabs: [...state.tabs, tab],
       active: state.tabs.length + 1,
     );
+    _syncBackgroundSessions(state.tabs);
     // Даём вкладке отрисоваться (терминал узнает свой размер), потом подключаемся.
-    Future<void>.delayed(const Duration(milliseconds: 50), session.connect);
+    Future<void>.delayed(const Duration(milliseconds: 50), () {
+      if (session.status == SessionStatus.connecting) {
+        session.connect();
+      }
+    });
   }
 
   /// Открыть сразу несколько хостов: каждый в своей вкладке, активной
@@ -89,11 +100,12 @@ class TabsController extends Notifier<TabsState> {
   /// не стучаться во все серверы в одну миллисекунду.
   void openHosts(List<Host> hosts) {
     if (hosts.isEmpty) return;
+    final batch = ++_openBatch;
     final first = state.tabs.length + 1;
     for (var i = 0; i < hosts.length; i++) {
       final host = hosts[i];
       Future<void>.delayed(Duration(milliseconds: 150 * i), () {
-        if (!ref.mounted) return;
+        if (!ref.mounted || batch != _openBatch) return;
         openHost(host);
         if (i == hosts.length - 1 && state.tabs.isNotEmpty) {
           state = TabsState(
@@ -136,6 +148,21 @@ class TabsController extends Notifier<TabsState> {
     session.connect();
   }
 
+  /// Разорвать все активные и подключающиеся сессии, сохранив открытые вкладки.
+  void disconnectAll() {
+    if (!ref.mounted) return;
+    _openBatch++;
+    final transfers = ref.read(transferQueueProvider.notifier);
+    for (final tab in state.tabs.toList()) {
+      if (tab.status == SessionStatus.ready ||
+          tab.status == SessionStatus.connecting) {
+        transfers.cancelAllForTab(tab.id);
+        _sessions[tab.id]?.disconnect();
+      }
+    }
+    _syncBackgroundSessions(state.tabs);
+  }
+
   /// Открытые вкладки хоста забывают пароль, введённый в сессии.
   void forgetSessionPasswords(String hostId) {
     for (final s in _sessions.values) {
@@ -149,18 +176,18 @@ class TabsController extends Notifier<TabsState> {
       for (final t in state.tabs) t.id == id ? t.copyWith(status: status) : t,
     ];
     state = TabsState(tabs: nextTabs, active: state.active);
-    final activeTab = nextTabs.firstWhere(
-      (t) =>
-          t.status == SessionStatus.ready ||
-          t.status == SessionStatus.connecting,
-      orElse: () => nextTabs.first,
-    );
-    final hasActive = nextTabs.any(
-      (t) =>
-          t.status == SessionStatus.ready ||
-          t.status == SessionStatus.connecting,
-    );
-    if (hasActive) {
+    _syncBackgroundSessions(nextTabs);
+  }
+
+  void _syncBackgroundSessions(List<SessionTab> tabs) {
+    final activeTab = tabs
+        .where(
+          (t) =>
+              t.status == SessionStatus.ready ||
+              t.status == SessionStatus.connecting,
+        )
+        .firstOrNull;
+    if (activeTab != null) {
       final title = activeTab.isLocal
           ? AppStrings.forLanguage(
               ref.read(settingsProvider).language,
@@ -196,14 +223,7 @@ class TabsController extends Notifier<TabsState> {
       active -= 1;
     }
     state = TabsState(tabs: tabs, active: active);
-    final hasActive = tabs.any(
-      (t) =>
-          t.status == SessionStatus.ready ||
-          t.status == SessionStatus.connecting,
-    );
-    if (!hasActive) {
-      ref.read(backgroundSessionsProvider).idle();
-    }
+    _syncBackgroundSessions(tabs);
     MemoryTrimmer.trimProcessMemory();
   }
 

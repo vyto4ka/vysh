@@ -4,4 +4,5 @@
     <string name="ssh_channel_name">SSH background connection</string>
     <string name="ssh_channel_description">Keeps active SSH sessions alive in the background</string>
     <string name="ssh_notification_text">Connection active in the background</string>
+    <string name="ssh_disconnect">Disconnect</string>
 </resources>
