@@ -8,9 +8,10 @@ import '../widgets/strings_context.dart';
 /// Кнопки окна для своего заголовка: свернуть / развернуть / закрыть.
 /// На macOS окно управляется нативным светофором - своих кнопок не рисуем.
 class WindowButtons extends StatefulWidget {
-  const WindowButtons({super.key, this.height = 40});
+  const WindowButtons({super.key, this.height = 40, this.showTooltips = true});
 
   final double height;
+  final bool showTooltips;
 
   @override
   State<WindowButtons> createState() => _WindowButtonsState();
@@ -47,15 +48,17 @@ class _WindowButtonsState extends State<WindowButtons> with WindowListener {
       mainAxisSize: MainAxisSize.min,
       children: [
         _CaptionButton(
-          tooltip: context.strings.minimize,
+          tooltip: widget.showTooltips ? context.strings.minimize : null,
           icon: Icons.remove_rounded,
           height: widget.height,
           onTap: windowManager.minimize,
         ),
         _CaptionButton(
-          tooltip: _maximized
-              ? context.strings.restore
-              : context.strings.maximize,
+          tooltip: widget.showTooltips
+              ? (_maximized
+                    ? context.strings.restore
+                    : context.strings.maximize)
+              : null,
           icon: _maximized
               ? Icons.filter_none_rounded
               : Icons.crop_square_rounded,
@@ -65,7 +68,7 @@ class _WindowButtonsState extends State<WindowButtons> with WindowListener {
               : windowManager.maximize(),
         ),
         _CaptionButton(
-          tooltip: context.strings.close,
+          tooltip: widget.showTooltips ? context.strings.close : null,
           icon: Icons.close_rounded,
           height: widget.height,
           danger: true,
@@ -85,7 +88,7 @@ class _CaptionButton extends StatelessWidget {
     this.danger = false,
   });
 
-  final String tooltip;
+  final String? tooltip;
   final IconData icon;
   final VoidCallback onTap;
   final double height;

@@ -16,18 +16,33 @@ import '../app/controllers/tabs_controller.dart';
 import '../infra/platform/desktop_env.dart';
 import 'motion/theme_transition.dart';
 import 'shell/app_shell.dart';
+import 'shell/ui_state.dart';
 import 'theme/app_theme.dart';
 import 'widgets/memory_lifecycle_host.dart';
+import 'widgets/window_drag_area.dart';
 
 /// Корневой навигатор - через него сессии показывают диалоги
 /// (пароль, ключ сервера) из не-UI кода.
 final rootNavigatorKey = GlobalKey<NavigatorState>();
 
-class VyshApp extends ConsumerWidget {
+class VyshApp extends ConsumerStatefulWidget {
   const VyshApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<VyshApp> createState() => _VyshAppState();
+}
+
+class _VyshAppState extends ConsumerState<VyshApp> {
+  final _chromeObserver = ModalWindowChromeObserver();
+
+  @override
+  void dispose() {
+    _chromeObserver.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     // Корень приложения перестраивается только от настроек темы и языка.
     final s = ref.watch(
       settingsProvider.select(
@@ -50,19 +65,19 @@ class VyshApp extends ConsumerWidget {
     final monet = ref.watch(monetColorsProvider).value;
 
     // Переключили режим заголовка - применяем сразу, без перезапуска.
-    ref.listen<TitleBarMode>(
-      settingsProvider.select((s) => s.titleBarMode),
-      (_, mode) {
-        if (PlatformCapabilities.desktopWindow) {
-          final hideNative = hideNativeTitleBar(mode);
-          // macOS: светофор остаётся всегда, прячем только полосу заголовка.
-          windowManager.setTitleBarStyle(
-            hideNative ? TitleBarStyle.hidden : TitleBarStyle.normal,
-            windowButtonVisibility: PlatformCapabilities.isMacOS || !hideNative,
-          );
-        }
-      },
-    );
+    ref.listen<TitleBarMode>(settingsProvider.select((s) => s.titleBarMode), (
+      _,
+      mode,
+    ) {
+      if (PlatformCapabilities.desktopWindow) {
+        final hideNative = hideNativeTitleBar(mode);
+        // macOS: светофор остаётся всегда, прячем только полосу заголовка.
+        windowManager.setTitleBarStyle(
+          hideNative ? TitleBarStyle.hidden : TitleBarStyle.normal,
+          windowButtonVisibility: PlatformCapabilities.isMacOS || !hideNative,
+        );
+      }
+    });
 
     // Динамический заголовок окна в панели задач и Alt+Tab.
     ref.listen<String?>(tabsProvider.select((t) => t.activeTab?.title), (
@@ -71,9 +86,7 @@ class VyshApp extends ConsumerWidget {
     ) {
       if (PlatformCapabilities.desktopWindow) {
         windowManager
-            .setTitle(
-              title == null || title.isEmpty ? 'vysh' : '$title — vysh',
-            )
+            .setTitle(title == null || title.isEmpty ? 'vysh' : '$title — vysh')
             .ignore();
       }
     });
@@ -113,6 +126,7 @@ class VyshApp extends ConsumerWidget {
     return MaterialApp(
       title: 'vysh',
       navigatorKey: rootNavigatorKey,
+      navigatorObservers: [_chromeObserver],
       debugShowCheckedModeBanner: false,
       themeMode: mode,
       theme: theme(Brightness.light),
@@ -135,7 +149,10 @@ class VyshApp extends ConsumerWidget {
           child: MemoryLifecycleHost(
             child: ThemeTransitionHost(
               themeKey: transitionKey,
-              child: child ?? const SizedBox.shrink(),
+              child: _WindowChromeHost(
+                observer: _chromeObserver,
+                child: child ?? const SizedBox.shrink(),
+              ),
             ),
           ),
         );
@@ -161,6 +178,36 @@ class VyshApp extends ConsumerWidget {
         return const Locale('en');
       },
       home: const AppShell(),
+    );
+  }
+}
+
+class _WindowChromeHost extends ConsumerWidget {
+  const _WindowChromeHost({required this.observer, required this.child});
+
+  final ModalWindowChromeObserver observer;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final custom = ref.watch(customTitleBarProvider);
+    return ValueListenableBuilder<({bool hasOverlay, bool isPage})>(
+      valueListenable: observer.state,
+      child: child,
+      builder: (context, routeState, nav) => Stack(
+        fit: StackFit.expand,
+        children: [
+          nav!,
+          if (custom && routeState.hasOverlay)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: ModalWindowChrome.height,
+              child: ModalWindowChrome(opaque: routeState.isPage),
+            ),
+        ],
+      ),
     );
   }
 }

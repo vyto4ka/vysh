@@ -22,8 +22,10 @@ import '../motion/expressive_segments.dart';
 import '../motion/layered_switcher.dart';
 import '../motion/pressable_surface.dart';
 import '../motion/smooth_scroll.dart';
+import '../shell/ui_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/strings_context.dart';
+import '../widgets/window_drag_area.dart';
 import 'host_form.dart';
 part 'host_editor_sections.dart';
 part 'host_editor_widgets.dart';
@@ -101,8 +103,10 @@ class _HostEditorSheetState extends ConsumerState<_HostEditorSheet> {
       initialLabel: h == null
           ? ''
           : (widget.duplicate
-              ? AppStrings.forLanguage(ref.read(settingsProvider).language).copyOf(h.title)
-              : h.label),
+                ? AppStrings.forLanguage(
+                    ref.read(settingsProvider).language,
+                  ).copyOf(h.title)
+                : h.label),
     );
     if (_isEdit) _checkSavedPassword();
   }
@@ -115,7 +119,9 @@ class _HostEditorSheetState extends ConsumerState<_HostEditorSheet> {
 
   Future<void> _checkSavedPassword() async {
     try {
-      final saved = await ref.read(secretStoreProvider).read(passwordKey(widget.host!.id));
+      final saved = await ref
+          .read(secretStoreProvider)
+          .read(passwordKey(widget.host!.id));
       if (mounted && saved != null) setState(() => _hasSavedPassword = true);
     } on SecretStoreUnavailable {
       // Хранилища нет - сохранённого пароля тоже нет; при сохранении
@@ -169,29 +175,39 @@ class _HostEditorSheetState extends ConsumerState<_HostEditorSheet> {
 
     final pwd = _form.password.text;
     final strings = context.strings;
-    final warning = await ref.read(hostsProvider.notifier).saveWithPassword(
+    final warning = await ref
+        .read(hostsProvider.notifier)
+        .saveWithPassword(
           host,
           password: pwd,
           remember: _form.rememberPassword,
           previous: _isEdit ? widget.host : null,
-          forgetSessionPasswords: ref.read(tabsProvider.notifier).forgetSessionPasswords,
+          forgetSessionPasswords: ref
+              .read(tabsProvider.notifier)
+              .forgetSessionPasswords,
         );
 
     if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     Navigator.of(context).pop();
     if (warning != null) {
-      messenger.showSnackBar(SnackBar(
-        content: Text(switch (warning) {
-          HostSaveWarning.passwordNotDeleted => strings.passwordNotDeleted,
-          HostSaveWarning.passwordNotSaved => strings.passwordNotSavedShort,
-        }),
-      ));
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(switch (warning) {
+            HostSaveWarning.passwordNotDeleted => strings.passwordNotDeleted,
+            HostSaveWarning.passwordNotSaved => strings.passwordNotSavedShort,
+          }),
+        ),
+      );
     }
     if (connect) {
-      ref.read(tabsProvider.notifier).openHost(
+      ref
+          .read(tabsProvider.notifier)
+          .openHost(
             host,
-            password: host.auth == AuthMethod.password && pwd.isNotEmpty ? pwd : null,
+            password: host.auth == AuthMethod.password && pwd.isNotEmpty
+                ? pwd
+                : null,
           );
     }
   }
@@ -238,19 +254,32 @@ class _HostEditorSheetState extends ConsumerState<_HostEditorSheet> {
     final fullWidth = width < 520;
     final title = _isEdit
         ? strings.editHostTitle
-        : (widget.duplicate ? strings.duplicateHostTitle : strings.newHostTitle);
+        : (widget.duplicate
+              ? strings.duplicateHostTitle
+              : strings.newHostTitle);
 
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.enter, control: true): () => _save(),
-        const SingleActivator(LogicalKeyboardKey.enter, control: true, shift: true): () =>
+        const SingleActivator(LogicalKeyboardKey.enter, control: true): () =>
+            _save(),
+        const SingleActivator(
+          LogicalKeyboardKey.enter,
+          control: true,
+          shift: true,
+        ): () =>
             _save(connect: true),
         if (PlatformCapabilities.isMacOS) ...{
-          const SingleActivator(LogicalKeyboardKey.enter, meta: true): () => _save(),
-          const SingleActivator(LogicalKeyboardKey.enter, meta: true, shift: true): () =>
+          const SingleActivator(LogicalKeyboardKey.enter, meta: true): () =>
+              _save(),
+          const SingleActivator(
+            LogicalKeyboardKey.enter,
+            meta: true,
+            shift: true,
+          ): () =>
               _save(connect: true),
         },
-        const SingleActivator(LogicalKeyboardKey.escape): () => Navigator.of(context).pop(),
+        const SingleActivator(LogicalKeyboardKey.escape): () =>
+            Navigator.of(context).pop(),
       },
       child: Material(
         color: scheme.surfaceContainerLow,
@@ -277,11 +306,24 @@ class _HostEditorSheetState extends ConsumerState<_HostEditorSheet> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 28, 12, 8),
+                      padding: EdgeInsets.fromLTRB(
+                        24,
+                        ref.watch(customTitleBarProvider) &&
+                                !PlatformCapabilities.isMacOS
+                            ? ModalWindowChrome.height + 8
+                            : 28,
+                        12,
+                        8,
+                      ),
                       child: Row(
                         children: [
                           Expanded(
-                            child: Text(title, style: theme.textTheme.titleLarge),
+                            child: WindowDragRegion(
+                              child: Text(
+                                title,
+                                style: theme.textTheme.titleLarge,
+                              ),
+                            ),
                           ),
                           IconButton(
                             tooltip: DesktopEnv.isDesktop
@@ -302,7 +344,12 @@ class _HostEditorSheetState extends ConsumerState<_HostEditorSheet> {
                           child: SmoothScroll(
                             builder: (context, controller) => ListView(
                               controller: controller,
-                              padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+                              padding: const EdgeInsets.fromLTRB(
+                                24,
+                                12,
+                                24,
+                                24,
+                              ),
                               children: [
                                 ShakeBox(
                                   trigger: _shakeTrigger,
@@ -324,7 +371,10 @@ class _HostEditorSheetState extends ConsumerState<_HostEditorSheet> {
                                   groups: groups,
                                 ),
                                 const SizedBox(height: 16),
-                                _KeepAliveSection(form: _form, strings: strings),
+                                _KeepAliveSection(
+                                  form: _form,
+                                  strings: strings,
+                                ),
                               ],
                             ),
                           ),

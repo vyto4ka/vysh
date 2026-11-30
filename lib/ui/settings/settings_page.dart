@@ -22,6 +22,7 @@ import '../motion/expressive_segments.dart';
 import '../motion/smooth_scroll.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_icon.dart';
+import '../widgets/window_drag_area.dart';
 import 'appearance_sections.dart';
 import 'backup_section.dart';
 import 'clipboard_section.dart';
@@ -479,7 +480,17 @@ class _MacSafeLicensePage extends StatelessWidget {
         child: const AppIcon(size: 48),
       ),
     );
-    if (!PlatformCapabilities.isMacOS) return page;
-    return Padding(padding: const EdgeInsets.only(top: 46), child: page);
+    return CustomTitleBarBuilder(
+      builder: (context, custom) {
+        if (!custom) return page;
+        final top = PlatformCapabilities.isMacOS
+            ? 46.0
+            : ModalWindowChrome.height;
+        return Padding(
+          padding: EdgeInsets.only(top: top),
+          child: page,
+        );
+      },
+    );
   }
 }

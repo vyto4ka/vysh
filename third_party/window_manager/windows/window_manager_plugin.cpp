@@ -17,18 +17,25 @@
 namespace {
 
 bool IsWindows11OrGreater() {
-  DWORD dwVersion = 0;
-  DWORD dwBuild = 0;
+  using RtlGetVersionPtr = LONG(WINAPI*)(PRTL_OSVERSIONINFOW);
+  HMODULE ntdll = ::GetModuleHandleW(L"ntdll.dll");
+  if (ntdll != nullptr) {
+    auto rtl_get_version = reinterpret_cast<RtlGetVersionPtr>(
+        ::GetProcAddress(ntdll, "RtlGetVersion"));
+    if (rtl_get_version != nullptr) {
+      RTL_OSVERSIONINFOW osvi{};
+      osvi.dwOSVersionInfoSize = sizeof(osvi);
+      if (rtl_get_version(&osvi) == 0) {
+        return osvi.dwBuildNumber >= 22000;
+      }
+    }
+  }
+  return false;
+}
 
-#pragma warning(push)
-#pragma warning(disable : 4996)
-  dwVersion = GetVersion();
-  // Get the build number.
-  if (dwVersion < 0x80000000)
-    dwBuild = (DWORD)(HIWORD(dwVersion));
-#pragma warning(pop)
-
-  return dwBuild < 22000;
+bool IsCaptionButtonHit(LRESULT hit) {
+  return hit == HTCLOSE || hit == HTMAXBUTTON || hit == HTMINBUTTON ||
+         hit == HTSYSMENU || hit == HTHELP;
 }
 
 class WindowManagerPlugin : public flutter::Plugin {
@@ -187,6 +194,44 @@ std::optional<LRESULT> WindowManagerPlugin::HandleWindowProc(HWND hWnd,
     if (!window_manager->is_resizable_) {
       return HTNOWHERE;
     }
+    if (window_manager->title_bar_style_ == "hidden" ||
+        window_manager->is_frameless_) {
+      LRESULT hit = ::DefWindowProc(hWnd, message, wParam, lParam);
+      if (IsCaptionButtonHit(hit) || hit == HTCAPTION) {
+        if (!window_manager->IsMaximized() &&
+            !window_manager->IsFullScreen()) {
+          RECT win_rect{};
+          if (::GetWindowRect(hWnd, &win_rect)) {
+            const LONG pt_x = static_cast<short>(LOWORD(lParam));
+            const LONG pt_y = static_cast<short>(HIWORD(lParam));
+            const LONG border = 8;
+            if (pt_y >= win_rect.top && pt_y < win_rect.top + border) {
+              if (pt_x < win_rect.left + border * 2) {
+                return HTTOPLEFT;
+              }
+              if (pt_x >= win_rect.right - border * 2) {
+                return HTTOPRIGHT;
+              }
+              return HTTOP;
+            }
+            if (pt_x < win_rect.left + border) {
+              return HTLEFT;
+            }
+            if (pt_x >= win_rect.right - border) {
+              return HTRIGHT;
+            }
+          }
+        }
+        return HTCLIENT;
+      }
+      return hit;
+    }
+  } else if (message == WM_NCMOUSEMOVE) {
+    if ((window_manager->title_bar_style_ == "hidden" ||
+         window_manager->is_frameless_) &&
+        IsCaptionButtonHit(static_cast<LRESULT>(wParam))) {
+      return 0;
+    }
   } else if (message == WM_GETMINMAXINFO) {
     MINMAXINFO* info = reinterpret_cast<MINMAXINFO*>(lParam);
     // For the special "unconstrained" values, leave the defaults.
@@ -316,15 +361,24 @@ std::optional<LRESULT> WindowManagerPlugin::HandleWindowProc(HWND hWnd,
         }
       }
     }
+  } else if (message == WM_SYSCOMMAND) {
+    const WPARAM cmd = wParam & 0xFFF0;
+    if (cmd == SC_MINIMIZE || cmd == SC_CLOSE || cmd == SC_MOVE) {
+      window_manager->CancelNonClientTooltip();
+    }
   } else if (message == WM_CLOSE) {
+    window_manager->CancelNonClientTooltip();
     _EmitEvent("close");
     if (window_manager->IsPreventClose()) {
       return -1;
     }
+  } else if (message == WM_DESTROY) {
+    window_manager->CancelNonClientTooltip();
   } else if (message == WM_SHOWWINDOW) {
     if (wParam == TRUE) {
       _EmitEvent("show");
     } else {
+      window_manager->CancelNonClientTooltip();
       _EmitEvent("hide");
     }
   } else if (message == WM_WINDOWPOSCHANGED) {

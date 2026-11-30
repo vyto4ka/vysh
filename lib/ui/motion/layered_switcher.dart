@@ -58,6 +58,7 @@ class _LayeredSwitcherState extends State<LayeredSwitcher>
     super.didUpdateWidget(oldWidget);
     _mounted.add(widget.index);
     if (widget.index == _to) return;
+    Tooltip.dismissAllToolTips();
     if (AppMotion.reduced(context)) {
       _t.value = 1;
       _under = [];
@@ -167,7 +168,10 @@ class _LayeredSwitcherState extends State<LayeredSwitcher>
           enabled: !widget.pauseHidden || shown,
           child: ExcludeFocus(
             excluding: !current,
-            child: IgnorePointer(ignoring: !current, child: content),
+            child: IgnorePointer(
+              ignoring: !current,
+              child: TooltipVisibility(visible: current, child: content),
+            ),
           ),
         ),
       ),

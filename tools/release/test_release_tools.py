@@ -131,6 +131,8 @@ class ReleaseToolsTest(unittest.TestCase):
         # Относительная ссылка преобразована в абсолютную ссылку на тег
         self.assertIn("https://github.com/vyto4ka/vysh/blob/v1.2.3/docs/THEMES.md", body)
         self.assertIn("https://github.com/vyto4ka/vysh/compare/v1.2.2...v1.2.3", body)
+        self.assertIn("<!-- compare -->", body)
+        self.assertLess(body.index("<!-- /compare -->"), body.index("<!-- /install -->"))
 
     def test_make_notes_omits_nix_run_on_prerelease_tags(self) -> None:
         _, body = make_notes.build_release_notes(

@@ -7,6 +7,7 @@ import '../../infra/platform/capabilities.dart';
 import '../../infra/platform/desktop_env.dart';
 import '../../l10n/app_strings.dart';
 import '../theme/app_theme.dart';
+import '../widgets/window_drag_area.dart';
 
 /// Открыть текстовый файл во встроенном просмотрщике/редакторе vysh.
 /// Возвращает `true`, если файл хотя бы один раз был сохранён.
@@ -313,9 +314,21 @@ class _SftpTextEditorDialogState extends State<_SftpTextEditorDialog> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _requestClose();
       },
-      child: widget.fullScreen
-          ? Dialog.fullscreen(child: SafeArea(child: content))
-          : Dialog(
+      child: CustomTitleBarBuilder(
+        builder: (context, custom) {
+          if (widget.fullScreen) {
+            return Dialog.fullscreen(
+              child: Padding(
+                padding: EdgeInsets.only(
+                  top: custom ? ModalWindowChrome.height : 0,
+                ),
+                child: SafeArea(child: content),
+              ),
+            );
+          }
+          return DraggableModalSurface(
+            child: Dialog(
+              insetPadding: modalDialogInsetPadding(custom),
               clipBehavior: Clip.antiAlias,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(20),
@@ -328,6 +341,9 @@ class _SftpTextEditorDialogState extends State<_SftpTextEditorDialog> {
                 child: content,
               ),
             ),
+          );
+        },
+      ),
     );
   }
 }

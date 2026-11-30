@@ -295,12 +295,9 @@ class _FileWorkspaceState extends ConsumerState<FileWorkspace>
         .where((t) => !t.isLocal && t.status == SessionStatus.ready)
         .toList();
     final scheme = Theme.of(context).colorScheme;
-    final macTop =
-        PlatformCapabilities.isMacOS && ref.watch(customTitleBarProvider)
-        ? 40.0
-        : 0.0;
+    final topChrome = ref.watch(customTitleBarProvider) ? 40.0 : 0.0;
     return Padding(
-      padding: EdgeInsets.only(top: macTop),
+      padding: EdgeInsets.only(top: topChrome),
       child: Scaffold(
         appBar: AppBar(
           title: Text(isRu ? 'Файлы' : 'Files'),

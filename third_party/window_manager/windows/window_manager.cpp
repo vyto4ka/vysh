@@ -153,6 +153,7 @@ class WindowManager {
   void WindowManager::PopUpWindowMenu(const flutter::EncodableMap& args);
   void WindowManager::StartDragging();
   void WindowManager::StartResizing(const flutter::EncodableMap& args);
+  void WindowManager::CancelNonClientTooltip();
 
  private:
   static constexpr auto kFlutterViewWindowClassName = L"FLUTTERVIEW";
@@ -229,14 +230,25 @@ void WindowManager::WaitUntilReadyToShow() {
                      IID_PPV_ARGS(&taskbar_));
 }
 
+void WindowManager::CancelNonClientTooltip() {
+  HWND hWnd = GetMainWindow();
+  if (hWnd == nullptr || !::IsWindow(hWnd)) {
+    return;
+  }
+  ::SendMessage(hWnd, WM_CANCELMODE, 0, 0);
+  ::DefWindowProc(hWnd, WM_NCMOUSELEAVE, 0, 0);
+}
+
 void WindowManager::Destroy() {
   // Close this HWND asynchronously; WM_QUIT would stop the shared message loop
   // and terminate every Flutter engine, including the session owner.
+  CancelNonClientTooltip();
   is_prevent_close_ = false;
   PostMessage(GetMainWindow(), WM_CLOSE, 0, 0);
 }
 
 void WindowManager::Close() {
+  CancelNonClientTooltip();
   HWND hWnd = GetMainWindow();
   PostMessage(hWnd, WM_SYSCOMMAND, SC_CLOSE, 0);
 }
@@ -290,6 +302,7 @@ void WindowManager::Show() {
 }
 
 void WindowManager::Hide() {
+  CancelNonClientTooltip();
   ShowWindow(GetMainWindow(), SW_HIDE);
 }
 
@@ -349,6 +362,7 @@ void WindowManager::Minimize() {
                          // windows
     return;
   }
+  CancelNonClientTooltip();
   HWND mainWindow = GetMainWindow();
   WINDOWPLACEMENT windowPlacement;
   GetWindowPlacement(mainWindow, &windowPlacement);
@@ -1092,6 +1106,7 @@ void WindowManager::PopUpWindowMenu(const flutter::EncodableMap& args) {
 }
 
 void WindowManager::StartDragging() {
+  CancelNonClientTooltip();
   ReleaseCapture();
   Undock();
   SendMessage(GetMainWindow(), WM_SYSCOMMAND, SC_MOVE | HTCAPTION, 0);
@@ -1103,6 +1118,7 @@ void WindowManager::StartResizing(const flutter::EncodableMap& args) {
   bool left = std::get<bool>(args.at(flutter::EncodableValue("left")));
   bool right = std::get<bool>(args.at(flutter::EncodableValue("right")));
 
+  CancelNonClientTooltip();
   HWND hWnd = GetMainWindow();
   Undock();
   ReleaseCapture();

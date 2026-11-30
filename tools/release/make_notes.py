@@ -124,7 +124,9 @@ def find_previous_stable_tag(tag: str) -> str:
         return ""
 
 
-def build_install_block(files: list[str], repo: str, tag: str) -> str:
+def build_install_block(
+    files: list[str], repo: str, tag: str, *, prev_tag: str = ""
+) -> str:
     is_prerelease = "-" in tag
     items = [
         "- **Windows:** распакуйте архив и запустите `vysh.exe`. "
@@ -150,13 +152,21 @@ def build_install_block(files: list[str], repo: str, tag: str) -> str:
             "При ручном обновлении замените папку программы: профиль и пароли хранятся отдельно.",
         ]
     )
+    compare = ""
+    if prev_tag:
+        compare = (
+            "\n\n<!-- compare -->\n"
+            f"**Все изменения:** [{prev_tag}…{tag}](https://github.com/{repo}/compare/{prev_tag}...{tag})\n"
+            "<!-- /compare -->"
+        )
     return (
         "<!-- install -->\n"
         "<details>\n"
         "<summary>Памятка по установке и первому запуску</summary>\n\n"
         + "\n".join(items)
-        + "\n\n</details>\n"
-        "<!-- /install -->"
+        + "\n\n</details>"
+        + compare
+        + "\n<!-- /install -->"
     )
 
 
@@ -172,13 +182,9 @@ def build_release_notes(
     sorted_files = sorted(files)
     title, changes = extract_changelog_section(changelog_text, version, repo, tag)
     downloads = build_downloads_block(sorted_files, repo, tag)
-    install = build_install_block(sorted_files, repo, tag)
+    install = build_install_block(sorted_files, repo, tag, prev_tag=prev_tag)
 
     sections = [s for s in (downloads, changes, install) if s]
-    if prev_tag:
-        sections.append(
-            f"**Все изменения:** [{prev_tag}…{tag}](https://github.com/{repo}/compare/{prev_tag}...{tag})"
-        )
 
     release_name = f"vysh {version}" + (f": {title}" if title else "")
     return release_name, "\n\n".join(sections)

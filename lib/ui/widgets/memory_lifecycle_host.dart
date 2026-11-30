@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart' show Tooltip, TooltipVisibility;
 import 'package:flutter/widgets.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -6,6 +7,7 @@ import '../../infra/platform/memory_trimmer.dart';
 
 /// Отслеживает сворачивание окна и уход приложения в фон:
 /// - отключает тикеры анимаций через [TickerMode], пока окно не видно;
+/// - закрывает открытые [Tooltip] при потере фокуса, перемещении и скрытии окна;
 /// - сбрасывает кэши и отдаёт свободную память ОС через [MemoryTrimmer].
 class MemoryLifecycleHost extends StatefulWidget {
   const MemoryLifecycleHost({super.key, required this.child});
@@ -43,6 +45,9 @@ class _MemoryLifecycleHostState extends State<MemoryLifecycleHost>
   }
 
   void _onLifecycle(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) {
+      Tooltip.dismissAllToolTips();
+    }
     final hidden =
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.paused ||
@@ -52,7 +57,28 @@ class _MemoryLifecycleHostState extends State<MemoryLifecycleHost>
   }
 
   @override
+  void onWindowBlur() {
+    Tooltip.dismissAllToolTips();
+  }
+
+  @override
+  void onWindowMove() {
+    Tooltip.dismissAllToolTips();
+  }
+
+  @override
+  void onWindowResize() {
+    Tooltip.dismissAllToolTips();
+  }
+
+  @override
+  void onWindowClose() {
+    Tooltip.dismissAllToolTips();
+  }
+
+  @override
   void onWindowMinimize() {
+    Tooltip.dismissAllToolTips();
     if (_minimized) return;
     _setHiddenState(minimized: true);
   }
@@ -71,6 +97,7 @@ class _MemoryLifecycleHostState extends State<MemoryLifecycleHost>
     if (wasHidden == nowHidden) return;
 
     if (nowHidden) {
+      Tooltip.dismissAllToolTips();
       MemoryTrimmer.trimOnBackground();
     } else {
       MemoryTrimmer.restoreOnForeground();
@@ -80,6 +107,9 @@ class _MemoryLifecycleHostState extends State<MemoryLifecycleHost>
 
   @override
   Widget build(BuildContext context) {
-    return TickerMode(enabled: !_hidden, child: widget.child);
+    return TickerMode(
+      enabled: !_hidden,
+      child: TooltipVisibility(visible: !_hidden, child: widget.child),
+    );
   }
 }

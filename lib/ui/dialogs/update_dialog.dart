@@ -13,7 +13,9 @@ import '../../infra/update/update_service.dart';
 import '../motion/app_motion.dart';
 import '../motion/expand_section.dart';
 import '../motion/smooth_scroll.dart';
+import '../shell/ui_state.dart';
 import '../widgets/strings_context.dart';
+import '../widgets/window_drag_area.dart';
 
 /// Окно «Доступно обновление»: версии, размер, что нового, прогресс
 /// скачивания и применение. Скачивание с проверкой SHA-256; установка
@@ -55,25 +57,73 @@ Future<void> autoPromptForUpdate(
 /// Заметки релиза: HTML-теги и разметка Markdown из CHANGELOG → простой текст.
 @visibleForTesting
 String sanitizeReleaseNotes(String raw) {
-  var text = raw;
+  var text = raw.replaceAll('\r\n', '\n');
+  // Служебную шапку загрузок, памятку первичной установки и плашку сравнения
+  // версий со страницы релиза в компактном диалоге обновления не дублируем.
+  text = text.replaceAll(
+    RegExp(
+      r'<!--\s*downloads\s*-->[\s\S]*?<!--\s*/downloads\s*-->',
+      caseSensitive: false,
+    ),
+    '',
+  );
+  text = text.replaceAll(
+    RegExp(
+      r'<!--\s*install\s*-->[\s\S]*?<!--\s*/install\s*-->',
+      caseSensitive: false,
+    ),
+    '',
+  );
+  text = text.replaceAll(
+    RegExp(
+      r'<!--\s*compare\s*-->[\s\S]*?<!--\s*/compare\s*-->',
+      caseSensitive: false,
+    ),
+    '',
+  );
+  // Табличная плашка с версиями/сборками по платформам и строка контрольных
+  // сумм — на случай релизов без HTML-маркеров или ручной правки на GitHub.
+  text = text.replaceAllMapped(
+    RegExp(
+      r'^\s*\|[^\n]*\|\s*\n\s*\|[\s:\-|]+\|\s*\n(?:\s*\|[^\n]*\|\s*(?:\n|$))*',
+      multiLine: true,
+    ),
+    (m) {
+      final block = m.group(0)!;
+      return RegExp(
+            r'\.(?:zip|tar\.gz|dmg|apk|deb|rpm|appimage)\b|PKGBUILD|releases/download/',
+            caseSensitive: false,
+          ).hasMatch(block)
+          ? ''
+          : block;
+    },
+  );
+  text = text.replaceAll(
+    RegExp(
+      r'^[^\n]*\bSHA256SUMS\b[^\n]*$',
+      multiLine: true,
+      caseSensitive: false,
+    ),
+    '',
+  );
+  // Раздел установки из старых релизов (до перехода на <!-- install -->).
+  text = text.replaceAll(
+    RegExp(r'^#{1,6}\s*📦[^\n]*(?:\n(?!#{1,6}\s).*)*', multiLine: true),
+    '',
+  );
+  // Подвал со сравнением версий «Все изменения: vX.Y.Z…vA.B.C (...)».
+  text = text.replaceAll(
+    RegExp(r'^[^\n]*https?://[^\s)]+/compare/[^\n]*$', multiLine: true),
+    '',
+  );
   text = text.replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n');
-  text = text.replaceAll(RegExp(r'</?p>', caseSensitive: false), '\n');
+  text = text.replaceAll(RegExp(r'</?p[^>]*>', caseSensitive: false), '\n');
   text = text.replaceAll(
     RegExp(r'</?(details|summary)>', caseSensitive: false),
     '',
   );
   text = text.replaceAll(RegExp(r'<h([1-6])>', caseSensitive: false), '\n');
   text = text.replaceAll(RegExp(r'</h[1-6]>', caseSensitive: false), '\n');
-  // Служебную шапку загрузок и памятку первичной установки со страницы
-  // релиза в компактном диалоге обновления не дублируем.
-  text = text.replaceAll(
-    RegExp(r'<!--\s*downloads\s*-->[\s\S]*?<!--\s*/downloads\s*-->'),
-    '',
-  );
-  text = text.replaceAll(
-    RegExp(r'<!--\s*install\s*-->[\s\S]*?<!--\s*/install\s*-->'),
-    '',
-  );
   // Разметку старых бейджей-кнопок загрузки тоже выкидываем.
   text = text.replaceAll(
     RegExp(r'^\s*\[!\[[^\]]*\]\([^)]*\)\]\([^)]*\)\s*$', multiLine: true),
@@ -138,6 +188,7 @@ class _UpdateDialogState extends ConsumerState<_UpdateDialog> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final s = context.strings;
+    final custom = ref.watch(customTitleBarProvider);
     final info = _info;
     final notes = info.releaseNotes;
     final cleanNotes = notes != null && notes.isNotEmpty
@@ -147,89 +198,35 @@ class _UpdateDialogState extends ConsumerState<_UpdateDialog> {
     if (_error != null) _lastError = _error;
     final displayError = _error ?? _lastError;
 
-    return AlertDialog(
-      icon: Icon(Icons.system_update_rounded, color: scheme.primary, size: 32),
-      title: Text(s.updateTitle),
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 480),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'vysh ${info.currentVersion} → ${info.displayLatestVersion}',
-                style: theme.textTheme.titleSmall,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                s.updateSize(info.formattedSize),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-              if (managedHint != null) ...[
-                const SizedBox(height: 12),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: scheme.secondaryContainer,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    managedHint,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSecondaryContainer,
-                    ),
-                  ),
-                ),
-              ],
-              if (cleanNotes != null && cleanNotes.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Container(
-                  width: double.infinity,
-                  constraints: const BoxConstraints(maxHeight: 200),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: scheme.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: SmoothScroll(
-                    builder: (context, controller) => SingleChildScrollView(
-                      controller: controller,
-                      child: SelectableText(
-                        cleanNotes,
-                        style: theme.textTheme.bodySmall?.copyWith(height: 1.4),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-              ExpandSection(
-                expanded: _downloading,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 16),
+    return DraggableModalSurface(
+      child: AlertDialog(
+        insetPadding: modalDialogInsetPadding(custom),
+        icon: WindowDragRegion(
+          child: Icon(
+            Icons.system_update_rounded,
+            color: scheme.primary,
+            size: 32,
+          ),
+        ),
+        title: WindowDragRegion(child: Text(s.updateTitle)),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                WindowDragRegion(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _applying || _progress <= 0
-                          ? const LinearProgressIndicator()
-                          : TweenAnimationBuilder<double>(
-                              tween: Tween<double>(
-                                end: _progress.clamp(0.0, 1.0),
-                              ),
-                              duration: AppMotion.duration(
-                                context,
-                                const Duration(milliseconds: 140),
-                              ),
-                              curve: Curves.easeOut,
-                              builder: (context, val, _) =>
-                                  LinearProgressIndicator(value: val),
-                            ),
-                      const SizedBox(height: 6),
                       Text(
-                        _statusLabel(context),
+                        'vysh ${info.currentVersion} → ${info.displayLatestVersion}',
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        s.updateSize(info.formattedSize),
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: scheme.onSurfaceVariant,
                         ),
@@ -237,59 +234,131 @@ class _UpdateDialogState extends ConsumerState<_UpdateDialog> {
                     ],
                   ),
                 ),
-              ),
-              ExpandSection(
-                expanded: _error != null,
-                child: displayError == null
-                    ? const SizedBox.shrink()
-                    : Padding(
-                        padding: const EdgeInsets.only(top: 12),
-                        child: Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: scheme.errorContainer,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            displayError,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: scheme.onErrorContainer,
-                            ),
+                if (managedHint != null) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: scheme.secondaryContainer,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      managedHint,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSecondaryContainer,
+                      ),
+                    ),
+                  ),
+                ],
+                if (cleanNotes != null && cleanNotes.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    constraints: const BoxConstraints(maxHeight: 200),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: SmoothScroll(
+                      builder: (context, controller) => SingleChildScrollView(
+                        controller: controller,
+                        child: SelectableText(
+                          cleanNotes,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            height: 1.4,
                           ),
                         ),
                       ),
-              ),
-            ],
+                    ),
+                  ),
+                ],
+                ExpandSection(
+                  expanded: _downloading,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _applying || _progress <= 0
+                            ? const LinearProgressIndicator()
+                            : TweenAnimationBuilder<double>(
+                                tween: Tween<double>(
+                                  end: _progress.clamp(0.0, 1.0),
+                                ),
+                                duration: AppMotion.duration(
+                                  context,
+                                  const Duration(milliseconds: 140),
+                                ),
+                                curve: Curves.easeOut,
+                                builder: (context, val, _) =>
+                                    LinearProgressIndicator(value: val),
+                              ),
+                        const SizedBox(height: 6),
+                        Text(
+                          _statusLabel(context),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                ExpandSection(
+                  expanded: _error != null,
+                  child: displayError == null
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: scheme.errorContainer,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              displayError,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: scheme.onErrorContainer,
+                              ),
+                            ),
+                          ),
+                        ),
+                ),
+              ],
+            ),
           ),
         ),
+        actions: [
+          TextButton(
+            onPressed: _downloading
+                ? null
+                : () async {
+                    await UpdateService.skipVersion(info.latestVersion);
+                    if (context.mounted) Navigator.pop(context);
+                  },
+            child: Text(
+              s.updateSkip,
+              style: TextStyle(color: scheme.onSurfaceVariant),
+            ),
+          ),
+          TextButton(
+            onPressed: _downloading ? null : () => Navigator.pop(context),
+            child: Text(s.updateLater),
+          ),
+          FilledButton(
+            onPressed: _downloading ? null : _downloadAndInstall,
+            child: Text(
+              info.managedInstall != ManagedInstallKind.none
+                  ? s.updateOpenRelease
+                  : (info.openInBrowser ? s.updateOpenDownload : s.updateNow),
+            ),
+          ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: _downloading
-              ? null
-              : () async {
-                  await UpdateService.skipVersion(info.latestVersion);
-                  if (context.mounted) Navigator.pop(context);
-                },
-          child: Text(
-            s.updateSkip,
-            style: TextStyle(color: scheme.onSurfaceVariant),
-          ),
-        ),
-        TextButton(
-          onPressed: _downloading ? null : () => Navigator.pop(context),
-          child: Text(s.updateLater),
-        ),
-        FilledButton(
-          onPressed: _downloading ? null : _downloadAndInstall,
-          child: Text(
-            info.managedInstall != ManagedInstallKind.none
-                ? s.updateOpenRelease
-                : (info.openInBrowser ? s.updateOpenDownload : s.updateNow),
-          ),
-        ),
-      ],
     );
   }
 

@@ -308,23 +308,47 @@ aaaabbbbccccddddeeeeffff0000111122223333444455556666777788889999  other-file.zip
       },
     );
 
+    test('шапка таблицы загрузок, сравнение версий и памятка установки скрыты', () {
+      const raw =
+          '<!-- downloads -->\n'
+          '| Платформа | Файлы и пакеты |\n'
+          '| :--- | :--- |\n'
+          '| **Windows** | <a href="https://example.com/a.zip">a.zip</a> |\n'
+          '\n'
+          'Контрольные суммы SHA-256: <a href="https://example.com/SHA256SUMS">SHA256SUMS</a>\n'
+          '<!-- /downloads -->\n\n'
+          '### 🐛 Исправлено\n'
+          '- Чистое окно на Wayland\n\n'
+          '<!-- install -->\n'
+          '<details><summary>Памятка</summary>SmartScreen</details>\n\n'
+          '<!-- compare -->\n'
+          '**Все изменения:** [v0.7.10…v0.7.11](https://github.com/vyto4ka/vysh/compare/v0.7.10...v0.7.11)\n'
+          '<!-- /compare -->\n'
+          '<!-- /install -->';
+      expect(
+        sanitizeReleaseNotes(raw),
+        '🐛 Исправлено\n- Чистое окно на Wayland',
+      );
+    });
+
     test(
-      'шапка таблицы загрузок и памятка установки со страницы релиза скрыты',
+      'плашка с версиями/сборками, старый раздел установки и подвал версий игнорируются даже без HTML-маркеров',
       () {
         const raw =
-            '<!-- downloads -->\n'
             '| Платформа | Файлы и пакеты |\n'
             '| :--- | :--- |\n'
-            '| **Windows** | <a href="https://example.com/a.zip">a.zip</a> |\n'
-            '<!-- /downloads -->\n\n'
-            '### 🐛 Исправлено\n'
-            '- Чистое окно на Wayland\n\n'
-            '<!-- install -->\n'
-            '<details><summary>Памятка</summary>SmartScreen</details>\n'
-            '<!-- /install -->';
+            '| **Windows** (10 / 11, x64) | <a href="https://example.com/vysh-v0.7.11-windows-x64.zip">vysh-v0.7.11-windows-x64.zip</a> |\n'
+            '| **Linux** (x64) | <a href="https://example.com/vysh-v0.7.11-linux-x64.tar.gz">vysh-v0.7.11-linux-x64.tar.gz</a> |\n'
+            '\n'
+            'Контрольные суммы SHA-256: <a href="https://example.com/SHA256SUMS">SHA256SUMS</a>\n\n'
+            '### ✨ Новое\n'
+            '- Отключение из шторки уведомлений\n\n'
+            '### 📦 Установка\n'
+            '**Windows:** распакуйте zip и запустите `vysh.exe`.\n\n'
+            '**Все изменения:** [v0.7.10…v0.7.11](https://github.com/vyto4ka/vysh/compare/v0.7.10...v0.7.11)';
         expect(
           sanitizeReleaseNotes(raw),
-          '🐛 Исправлено\n- Чистое окно на Wayland',
+          '✨ Новое\n- Отключение из шторки уведомлений',
         );
       },
     );

@@ -32,13 +32,9 @@ bool FlutterWindow::OnCreate() {
   });
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
-  flutter_controller_->engine()->SetNextFrameCallback([&]() {
-    this->Show();
-  });
-
-  // Flutter can complete the first frame before the "show window" callback is
-  // registered. The following call ensures a frame is pending to ensure the
-  // window is shown. It is a no-op if the first frame hasn't completed yet.
+  // Visibility and initial bounds are controlled from Dart via window_manager
+  // (waitUntilReadyToShow -> WindowPlacement.restore -> windowManager.show),
+  // avoiding a premature flash or race at the placeholder (10, 10) origin.
   flutter_controller_->ForceRedraw();
 
   return true;
