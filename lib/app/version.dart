@@ -1,5 +1,5 @@
 /// Версия и метаданные сборки для «О программе».
 /// Версия и номер сборки совпадают с `version:` в pubspec.yaml (см. docs/RELEASING.md).
-const appVersion = '0.7.11';
-const vyshBuildNumber = 86;
+const appVersion = '0.8.0';
+const vyshBuildNumber = 87;
 const buildDate = String.fromEnvironment('BUILD_DATE', defaultValue: '');
