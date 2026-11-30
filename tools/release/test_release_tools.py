@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Тесты скриптов упаковки релиза (Arch PKGBUILD и Nix release.json)."""
+"""Тесты скриптов упаковки релиза (заметки GitHub, Arch PKGBUILD и Nix release.json)."""
 import base64
 import hashlib
 import json
@@ -14,6 +14,7 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "tools" / "release"))
 
 import make_nix_manifest  # noqa: E402
+import make_notes  # noqa: E402
 
 
 class ReleaseToolsTest(unittest.TestCase):
@@ -89,6 +90,57 @@ class ReleaseToolsTest(unittest.TestCase):
             self.assertIn(f"sha256sums=('{expected_sha}')", pkgbuild)
             self.assertNotIn("@PKGVER@", pkgbuild)
             self.assertNotIn("@SHA256@", pkgbuild)
+
+    def test_make_notes_builds_clean_platform_table_without_shields_badges(self) -> None:
+        changelog = (
+            "## [1.2.3] - 2026-11-30\n"
+            "> Быстрый обзор изменений\n\n"
+            "### ✨ Новое\n"
+            "- Поддержка [тем](docs/THEMES.md)\n"
+        )
+        files = [
+            "PKGBUILD",
+            "SHA256SUMS",
+            "vysh-v1.2.3-android-x86_64.apk",
+            "vysh-v1.2.3-android-arm64-v8a.apk",
+            "vysh-v1.2.3-android-armeabi-v7a.apk",
+            "vysh-v1.2.3-linux-x64.tar.gz",
+            "vysh-v1.2.3-macos.dmg",
+            "vysh-v1.2.3-windows-x64.zip",
+        ]
+        name, body = make_notes.build_release_notes(
+            tag="v1.2.3",
+            repo="vyto4ka/vysh",
+            files=files,
+            changelog_text=changelog,
+            prev_tag="v1.2.2",
+        )
+        self.assertEqual(name, "vysh 1.2.3: Быстрый обзор изменений")
+        self.assertNotIn("img.shields.io", body)
+        self.assertIn("| Платформа | Файлы и пакеты |", body)
+        self.assertIn("**Windows** (10 / 11, x64)", body)
+        self.assertIn("**Linux** (x64)", body)
+        self.assertIn("Arch: <a href=", body)
+        self.assertIn("Nix: `nix run github:vyto4ka/vysh`", body)
+        self.assertIn("**macOS** (12+)", body)
+        self.assertIn("**Android** (8.0+)", body)
+        self.assertIn("SHA256SUMS", body)
+        # arm64-v8a идёт первым в строке Android
+        self.assertLess(body.index("arm64-v8a.apk"), body.index("armeabi-v7a.apk"))
+        self.assertLess(body.index("armeabi-v7a.apk"), body.index("x86_64.apk"))
+        # Относительная ссылка преобразована в абсолютную ссылку на тег
+        self.assertIn("https://github.com/vyto4ka/vysh/blob/v1.2.3/docs/THEMES.md", body)
+        self.assertIn("https://github.com/vyto4ka/vysh/compare/v1.2.2...v1.2.3", body)
+
+    def test_make_notes_omits_nix_run_on_prerelease_tags(self) -> None:
+        _, body = make_notes.build_release_notes(
+            tag="v1.3.0-beta.1",
+            repo="vyto4ka/vysh",
+            files=["vysh-v1.3.0-beta.1-linux-x64.tar.gz"],
+            changelog_text="",
+        )
+        self.assertIn("vysh-v1.3.0-beta.1-linux-x64.tar.gz", body)
+        self.assertNotIn("nix run github:", body)
 
 
 if __name__ == "__main__":

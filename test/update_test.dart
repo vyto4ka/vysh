@@ -307,6 +307,27 @@ aaaabbbbccccddddeeeeffff0000111122223333444455556666777788889999  other-file.zip
         );
       },
     );
+
+    test(
+      'шапка таблицы загрузок и памятка установки со страницы релиза скрыты',
+      () {
+        const raw =
+            '<!-- downloads -->\n'
+            '| Платформа | Файлы и пакеты |\n'
+            '| :--- | :--- |\n'
+            '| **Windows** | <a href="https://example.com/a.zip">a.zip</a> |\n'
+            '<!-- /downloads -->\n\n'
+            '### 🐛 Исправлено\n'
+            '- Чистое окно на Wayland\n\n'
+            '<!-- install -->\n'
+            '<details><summary>Памятка</summary>SmartScreen</details>\n'
+            '<!-- /install -->';
+        expect(
+          sanitizeReleaseNotes(raw),
+          '🐛 Исправлено\n- Чистое окно на Wayland',
+        );
+      },
+    );
   });
 
   group('периодичность и пропуск версии', () {

@@ -64,8 +64,17 @@ String sanitizeReleaseNotes(String raw) {
   );
   text = text.replaceAll(RegExp(r'<h([1-6])>', caseSensitive: false), '\n');
   text = text.replaceAll(RegExp(r'</h[1-6]>', caseSensitive: false), '\n');
-  // Разметку бейджей-кнопок загрузки выкидываем: список файлов ниже
-  // на странице релиза и так есть, а внутри диалога они бесполезны.
+  // Служебную шапку загрузок и памятку первичной установки со страницы
+  // релиза в компактном диалоге обновления не дублируем.
+  text = text.replaceAll(
+    RegExp(r'<!--\s*downloads\s*-->[\s\S]*?<!--\s*/downloads\s*-->'),
+    '',
+  );
+  text = text.replaceAll(
+    RegExp(r'<!--\s*install\s*-->[\s\S]*?<!--\s*/install\s*-->'),
+    '',
+  );
+  // Разметку старых бейджей-кнопок загрузки тоже выкидываем.
   text = text.replaceAll(
     RegExp(r'^\s*\[!\[[^\]]*\]\([^)]*\)\]\([^)]*\)\s*$', multiLine: true),
     '',

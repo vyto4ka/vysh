@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Собирает текст страницы релиза: кнопки загрузки + раздел из CHANGELOG.md.
+"""Собирает текст страницы релиза: таблица загрузок + раздел из CHANGELOG.md.
 
-Запуск в CI:  TAG=v0.2.0 REPO=vyto4ka/vysh python3 tools/release/make_notes.py dist > notes.md
+Запуск в CI:  TAG=v0.7.10 REPO=vyto4ka/vysh python3 tools/release/make_notes.py dist > notes.md
 Название релиза пишется в $GITHUB_OUTPUT (name=...).
 """
+import argparse
 import os
 import pathlib
 import re
@@ -11,117 +12,233 @@ import subprocess
 import sys
 from urllib.parse import quote
 
-tag = os.environ["TAG"]
-repo = os.environ.get("REPO", "vyto4ka/vysh")
-version = tag.lstrip("v")
-dist = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "dist")
 
-# ── Раздел версии из CHANGELOG.md ────────────────────────────────────
-changelog = pathlib.Path("CHANGELOG.md")
-title, changes = "", ""
-if changelog.exists():
-    text = changelog.read_text(encoding="utf-8")
+def extract_changelog_section(
+    changelog_text: str, version: str, repo: str, tag: str
+) -> tuple[str, str]:
+    title = ""
+    changes = ""
     m = re.search(
-        rf"^## \[{re.escape(version)}\][^\n]*\n(.*?)(?=^## \[|\Z)", text, re.S | re.M
+        rf"^## \[{re.escape(version)}\][^\n]*\n(.*?)(?=^## \[|\Z)",
+        changelog_text,
+        re.S | re.M,
     )
     if m:
         body = m.group(1).strip()
         t = re.match(r"^>\s*(.+)\n?", body)
         if t:
             title = t.group(1).strip()
-            body = body[t.end():].strip()
-        # Ссылки вида (docs/…) делаем абсолютными - страница релиза их иначе не найдёт.
+            body = body[t.end() :].strip()
+        # Относительные ссылки вида (docs/…) делаем абсолютными для страницы релиза.
         changes = re.sub(
-            r"\]\((?!https?://)([^)]+)\)",
+            r"\]\((?!https?://|#)([^)]+)\)",
             lambda mm: f"](https://github.com/{repo}/blob/{tag}/{mm.group(1)})",
             body,
         )
-if not changes:
-    changes = "_Список изменений для этой версии не заполнен в CHANGELOG.md._"
-
-# ── Кнопки загрузки (как бейджи shields.io) ──────────────────────────
-KINDS = [
-    # (суффикс файла, платформа, тип, цвет, логотип, цвет логотипа)
-    ("windows-x64.zip", "Windows", "x64 ZIP", "0078D6", "windows", "white"),
-    ("windows-x64-setup.exe", "Windows", "установщик", "0078D6", "windows", "white"),
-    (".AppImage", "Linux", "AppImage", "F7C600", "linux", "black"),
-    (".deb", "Debian / Ubuntu", "DEB", "A81D33", "debian", "white"),
-    (".rpm", "Fedora / openSUSE", "RPM", "294172", "fedora", "white"),
-    ("linux-x64.tar.gz", "Linux", "tar.gz", "333333", "linux", "white"),
-    ("PKGBUILD", "Arch Linux", "PKGBUILD", "1793D1", "archlinux", "white"),
-    ("-macos.dmg", "macOS", "DMG", "999999", "apple", "black"),
-    (".apk", "Android", "APK", "3DDC84", "android", "white"),
-]
+    if not changes:
+        changes = "_Список изменений для этой версии не заполнен в CHANGELOG.md._"
+    return title, changes
 
 
-def badge(label, message, color, logo, logo_color):
-    esc = lambda s: quote(s.replace("-", "--").replace("_", "__"), safe="")
+def _link(repo: str, tag: str, filename: str, label: str | None = None) -> str:
+    url = f"https://github.com/{repo}/releases/download/{tag}/{quote(filename)}"
+    return f'<a href="{url}">{label or filename}</a>'
+
+
+def _pick(files: list[str], suffix: str) -> list[str]:
+    return [name for name in files if name.endswith(suffix)]
+
+
+def build_downloads_block(files: list[str], repo: str, tag: str) -> str:
+    rows: list[tuple[str, str]] = []
+    is_prerelease = "-" in tag
+
+    win_items: list[str] = []
+    for name in _pick(files, "windows-x64-setup.exe"):
+        win_items.append(_link(repo, tag, name))
+    for name in _pick(files, "windows-x64.zip"):
+        win_items.append(_link(repo, tag, name))
+    if win_items:
+        rows.append(("**Windows** (10 / 11, x64)", " · ".join(win_items)))
+
+    linux_items: list[str] = []
+    for suffix in ("linux-x64.tar.gz", ".AppImage", ".deb", ".rpm"):
+        for name in _pick(files, suffix):
+            linux_items.append(_link(repo, tag, name))
+    if "PKGBUILD" in files:
+        linux_items.append(f"Arch: {_link(repo, tag, 'PKGBUILD')}")
+    if linux_items and not is_prerelease:
+        linux_items.append(f"Nix: `nix run github:{repo}`")
+    if linux_items:
+        rows.append(("**Linux** (x64)", " · ".join(linux_items)))
+
+    mac_items = [_link(repo, tag, name) for name in _pick(files, "-macos.dmg")]
+    if mac_items:
+        rows.append(("**macOS** (12+)", " · ".join(mac_items)))
+
+    apk_files = _pick(files, ".apk")
+    if apk_files:
+        abi_order = {"arm64-v8a": 0, "armeabi-v7a": 1, "x86_64": 2}
+
+        def apk_sort_key(name: str) -> tuple[int, str]:
+            m = re.search(r"android-(.+)\.apk$", name)
+            abi = m.group(1) if m else name
+            return (abi_order.get(abi, 99), name)
+
+        apk_items: list[str] = []
+        for name in sorted(apk_files, key=apk_sort_key):
+            m = re.search(r"android-(.+)\.apk$", name)
+            label = f"{m.group(1)}.apk" if m else name
+            apk_items.append(_link(repo, tag, name, label))
+        rows.append(("**Android** (8.0+)", " · ".join(apk_items)))
+
+    if not rows:
+        return ""
+
+    lines = [
+        "<!-- downloads -->",
+        "| Платформа | Файлы и пакеты |",
+        "| :--- | :--- |",
+    ]
+    for platform_label, items in rows:
+        lines.append(f"| {platform_label} | {items} |")
+    if "SHA256SUMS" in files:
+        lines.append("")
+        lines.append(f"Контрольные суммы SHA-256: {_link(repo, tag, 'SHA256SUMS')}")
+    lines.append("<!-- /downloads -->")
+    return "\n".join(lines)
+
+
+def find_previous_stable_tag(tag: str) -> str:
+    try:
+        tags = subprocess.run(
+            ["git", "tag", "--sort=-v:refname"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.split()
+        after = tags.index(tag) + 1 if tag in tags else 0
+        rest = [t for t in tags[after:] if "-" not in t and t != tag]
+        return rest[0] if rest else ""
+    except Exception:
+        return ""
+
+
+def build_install_block(files: list[str], repo: str, tag: str) -> str:
+    is_prerelease = "-" in tag
+    items = [
+        "- **Windows:** распакуйте архив и запустите `vysh.exe`. "
+        "При предупреждении SmartScreen нажмите «Подробнее», затем «Выполнить в любом случае».",
+    ]
+    if "PKGBUILD" in files:
+        items.append(
+            f"- **Arch Linux:** `mkdir vysh && cd vysh && curl -LO https://github.com/{repo}/releases/download/{tag}/PKGBUILD && makepkg -si`"
+        )
+    if not is_prerelease:
+        items.append(
+            f"- **NixOS / Nix:** `nix run github:{repo}` (обновление подключённого флейка: `nix flake update vysh`)."
+        )
+    items.extend(
+        [
+            "- **Linux (portable):** распакуйте `tar.gz` и запустите `./vysh` (требуются `libgtk-3` и `libsecret-1`).",
+            "- **macOS 12+:** откройте `dmg` и перенесите `vysh` в «Программы». Сборка не нотаризована: "
+            "при первом запуске откройте «Системные настройки → Конфиденциальность и безопасность» "
+            "и нажмите «Всё равно открыть» (на macOS 12–14 достаточно Control+клик → «Открыть»).",
+            "- **Android 8.0+:** большинству устройств подходит `arm64-v8a`, старым 32-битным устройствам нужен `armeabi-v7a`. "
+            "Новая версия устанавливается поверх прежней.",
+            "- **Обновление:** встроенная проверка доступна в «Настройки → Обновления». "
+            "При ручном обновлении замените папку программы: профиль и пароли хранятся отдельно.",
+        ]
+    )
     return (
-        f"https://img.shields.io/badge/{esc(label)}-{esc(message)}-{color}"
-        f"?style=for-the-badge&logo={logo}&logoColor={logo_color}&labelColor=3a3a3a"
+        "<!-- install -->\n"
+        "<details>\n"
+        "<summary>Памятка по установке и первому запуску</summary>\n\n"
+        + "\n".join(items)
+        + "\n\n</details>\n"
+        "<!-- /install -->"
     )
 
 
-files = sorted(p.name for p in dist.iterdir() if p.is_file()) if dist.exists() else []
-buttons = []
-for suffix, label, kind, color, logo, logo_color in KINDS:
-    for name in files:
-        if name.endswith(suffix):
-            url = f"https://github.com/{repo}/releases/download/{tag}/{quote(name)}"
-            # APK по архитектурам: на кнопке видно, какой брать.
-            m = re.search(r"android-(.+)\.apk$", name)
-            img = badge(label, m.group(1) if m else kind, color, logo, logo_color)
-            buttons.append(f'<a href="{url}"><img src="{img}" alt="{label} {kind}"></a>')
+def build_release_notes(
+    *,
+    tag: str,
+    repo: str,
+    files: list[str],
+    changelog_text: str,
+    prev_tag: str = "",
+) -> tuple[str, str]:
+    version = tag.lstrip("v")
+    sorted_files = sorted(files)
+    title, changes = extract_changelog_section(changelog_text, version, repo, tag)
+    downloads = build_downloads_block(sorted_files, repo, tag)
+    install = build_install_block(sorted_files, repo, tag)
 
-# ── Ссылка «все изменения» с прошлого тега ───────────────────────────
-prev = ""
-try:
-    tags = subprocess.run(
-        ["git", "tag", "--sort=-v:refname"], capture_output=True, text=True, check=True
-    ).stdout.split()
-    older = [t for t in tags if t != tag and not "-" in t]
-    after = tags.index(tag) + 1 if tag in tags else 0
-    rest = [t for t in tags[after:] if "-" not in t]
-    prev = rest[0] if rest else ""
-except Exception:
-    pass
-
-# ── Текст ────────────────────────────────────────────────────────────
-out = []
-if buttons:
-    # Иконка над кнопками - если она есть в репозитории на момент тега.
-    if os.path.exists("assets/icon/vysh.png"):
-        out.append(
-            f'<p align="center"><img src="https://raw.githubusercontent.com/{repo}/{tag}'
-            f'/assets/icon/vysh.png" width="96" alt=""></p>\n'
+    sections = [s for s in (downloads, changes, install) if s]
+    if prev_tag:
+        sections.append(
+            f"**Все изменения:** [{prev_tag}…{tag}](https://github.com/{repo}/compare/{prev_tag}...{tag})"
         )
-    out.append('<p align="center">')
-    out.append("<br>\n".join(buttons))
-    out.append("</p>\n")
-out.append(changes)
-out.append(
-    "\n### 📦 Установка\n"
-    "**Windows:** распакуйте zip и запустите `vysh.exe`. "
-    "SmartScreen может предупредить о неизвестном издателе: «Подробнее» → «Выполнить в любом случае».\n\n"
-    f"**Arch Linux:** `mkdir vysh && cd vysh && curl -LO https://github.com/{repo}/releases/download/{tag}/PKGBUILD && makepkg -si`\n\n"
-    f"**NixOS / Nix:** `nix run github:{repo}` (или `nix flake update vysh` для подключённого флейка)\n\n"
-    "**Android 8.0+:** большинству телефонов нужен `arm64-v8a`, старым 32-битным `armeabi-v7a`. "
-    "Новая версия ставится поверх старой.\n\n"
-    "**Linux:** распакуйте архив и запустите `./vysh` (нужны `libgtk-3` и `libsecret-1`).\n\n"
-    "**macOS 12+:** откройте dmg и перетащите vysh в Программы. Сборка не нотаризована, "
-    "поэтому первый запуск macOS заблокирует: «Системные настройки → Конфиденциальность и безопасность "
-    "→ Всё равно открыть» (на macOS 12-14 хватит ПКМ по vysh → «Открыть»).\n\n"
-    "**Обновление:** замените папку с программой: хосты, настройки и пароли хранятся отдельно и сохранятся."
-)
-if prev:
-    out.append(f"\n**Все изменения:** [{prev}…{tag}](https://github.com/{repo}/compare/{prev}...{tag})")
 
-print("\n".join(out))
+    release_name = f"vysh {version}" + (f": {title}" if title else "")
+    return release_name, "\n\n".join(sections)
 
-name = f"vysh {version}" + (f": {title}" if title else "")
-gh_out = os.environ.get("GITHUB_OUTPUT")
-if gh_out:
-    with open(gh_out, "a", encoding="utf-8") as f:
-        f.write(f"name={name}\n")
-else:
-    print(f"\n<!-- name: {name} -->", file=sys.stderr)
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Собрать заметки релиза GitHub из артефактов dist и CHANGELOG.md."
+    )
+    parser.add_argument(
+        "dist",
+        nargs="?",
+        default="dist",
+        help="Каталог с артефактами релиза (по умолчанию dist).",
+    )
+    parser.add_argument(
+        "--tag",
+        default=os.environ.get("TAG", ""),
+        help="Тег релиза, например v0.7.10 (или переменная окружения TAG).",
+    )
+    parser.add_argument(
+        "--repo",
+        default=os.environ.get("REPO", "vyto4ka/vysh"),
+        help="Репозиторий GitHub owner/name (или REPO).",
+    )
+    parser.add_argument(
+        "--changelog",
+        default="CHANGELOG.md",
+        help="Путь к CHANGELOG.md.",
+    )
+    args = parser.parse_args(argv)
+
+    if not args.tag:
+        sys.exit("не задан тег релиза (--tag или переменная окружения TAG)")
+
+    dist = pathlib.Path(args.dist)
+    files = sorted(p.name for p in dist.iterdir() if p.is_file()) if dist.exists() else []
+    changelog_path = pathlib.Path(args.changelog)
+    changelog_text = (
+        changelog_path.read_text(encoding="utf-8") if changelog_path.exists() else ""
+    )
+    prev_tag = find_previous_stable_tag(args.tag)
+
+    name, body = build_release_notes(
+        tag=args.tag,
+        repo=args.repo,
+        files=files,
+        changelog_text=changelog_text,
+        prev_tag=prev_tag,
+    )
+    print(body)
+
+    gh_out = os.environ.get("GITHUB_OUTPUT")
+    if gh_out:
+        with open(gh_out, "a", encoding="utf-8") as f:
+            f.write(f"name={name}\n")
+    else:
+        print(f"\n<!-- name: {name} -->", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
