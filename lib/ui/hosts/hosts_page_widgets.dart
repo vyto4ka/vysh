@@ -1,10 +1,16 @@
 part of 'hosts_page.dart';
 
 class _EmptyState extends StatelessWidget {
-  const _EmptyState({super.key, required this.strings, required this.onAdd});
+  const _EmptyState({
+    super.key,
+    required this.strings,
+    required this.onAdd,
+    required this.onImport,
+  });
 
   final AppStrings strings;
   final VoidCallback onAdd;
+  final VoidCallback onImport;
 
   @override
   Widget build(BuildContext context) {
@@ -40,10 +46,26 @@ class _EmptyState extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 20),
-          FilledButton.tonalIcon(
-            onPressed: onAdd,
-            icon: const Icon(Icons.add),
-            label: Text(strings.newHost),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              alignment: WrapAlignment.center,
+              children: [
+                FilledButton.tonalIcon(
+                  onPressed: onAdd,
+                  icon: const Icon(Icons.add),
+                  label: Text(strings.newHost),
+                ),
+                OutlinedButton.icon(
+                  key: const ValueKey('empty-import-mxt'),
+                  onPressed: onImport,
+                  icon: const Icon(Icons.file_download_outlined),
+                  label: Text(strings.importMxtEmptyButton),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -183,6 +205,8 @@ class _GroupHeader extends StatelessWidget {
     required this.onToggleFold,
     required this.onConnectAll,
     required this.onSelectAll,
+    required this.onImportGroup,
+    required this.onExportGroup,
     required this.onDeleteAll,
   });
 
@@ -193,6 +217,8 @@ class _GroupHeader extends StatelessWidget {
   final VoidCallback onToggleFold;
   final VoidCallback onConnectAll;
   final VoidCallback onSelectAll;
+  final VoidCallback onImportGroup;
+  final VoidCallback onExportGroup;
   final VoidCallback onDeleteAll;
 
   @override
@@ -291,6 +317,17 @@ class _GroupHeader extends StatelessWidget {
               ),
               menuDivider(),
               menuItem(
+                context.strings.importIntoGroup,
+                icon: Icons.file_download_outlined,
+                onPressed: onImportGroup,
+              ),
+              menuItem(
+                context.strings.exportGroupMxt,
+                icon: Icons.file_upload_outlined,
+                onPressed: onExportGroup,
+              ),
+              menuDivider(),
+              menuItem(
                 context.strings.deleteGroup,
                 icon: Icons.delete_outline,
                 color: scheme.error,
@@ -312,6 +349,7 @@ class _SelectionBar extends StatelessWidget {
     required this.allSelected,
     required this.onSelectAll,
     required this.onClear,
+    required this.onExport,
     required this.onConnect,
     required this.onDelete,
   });
@@ -320,6 +358,7 @@ class _SelectionBar extends StatelessWidget {
   final bool allSelected;
   final VoidCallback onSelectAll;
   final VoidCallback onClear;
+  final VoidCallback onExport;
   final VoidCallback onConnect;
   final VoidCallback onDelete;
 
@@ -336,7 +375,7 @@ class _SelectionBar extends StatelessWidget {
       ),
       child: LayoutBuilder(
         builder: (context, box) {
-          final narrow = box.maxWidth < 480;
+          final narrow = box.maxWidth < 520;
           return Row(
             children: [
               IconButton(
@@ -389,6 +428,17 @@ class _SelectionBar extends StatelessWidget {
                   ],
                 ),
               ),
+              IconButton(
+                key: const ValueKey('selection-export-mxt'),
+                tooltip: context.strings.exportSelectedMxt,
+                visualDensity: VisualDensity.compact,
+                icon: Icon(
+                  Icons.file_upload_outlined,
+                  color: scheme.onSecondaryContainer,
+                ),
+                onPressed: onExport,
+              ),
+              const SizedBox(width: 4),
               if (narrow) ...[
                 IconButton.filled(
                   tooltip: context.strings.connectAll(count),

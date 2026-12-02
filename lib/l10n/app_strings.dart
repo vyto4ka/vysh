@@ -10,6 +10,8 @@ import '../domain/ports/local_shell.dart';
 import '../domain/ports/sftp.dart';
 import '../domain/ports/ssh_transport.dart';
 import '../domain/services/font_info.dart' show AddFontError;
+import '../domain/services/mobaxterm_sessions.dart'
+    show MxtImportError, MxtImportException;
 import '../infra/update/update_installer.dart'
     show UpdateInstallError, UpdateInstallException;
 import '../infra/update/update_service.dart'

@@ -47,6 +47,18 @@ class HostsController extends Notifier<List<Host>> {
     _persist();
   }
 
+  /// Добавить сразу несколько хостов с однократным сохранением в `hosts.json`.
+  void addMany(Iterable<Host> hosts) {
+    final valid = hosts.where((h) => h.address.trim().isNotEmpty).toList();
+    if (valid.isEmpty) return;
+    final byId = {for (final h in valid) h.id: h};
+    state = [
+      for (final existing in state) byId.remove(existing.id) ?? existing,
+      ...byId.values,
+    ];
+    _persist();
+  }
+
   void remove(String id) {
     removeMany([id]);
   }

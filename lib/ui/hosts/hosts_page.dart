@@ -21,6 +21,7 @@ import '../shell/ui_state.dart';
 import '../widgets/context_menu.dart';
 import 'host_card.dart';
 import 'host_editor.dart';
+import 'mxt_sessions_io.dart';
 part 'hosts_page_widgets.dart';
 
 class HostsPage extends ConsumerStatefulWidget {
@@ -65,9 +66,7 @@ class _HostsPageState extends ConsumerState<HostsPage> {
 
   /// Вернулись на главную после перерыва - обновим сразу, не дожидаясь таймера.
   void _pingIfStale() {
-    final every = Duration(
-      seconds: ref.read(settingsProvider).pingIntervalSec,
-    );
+    final every = Duration(seconds: ref.read(settingsProvider).pingIntervalSec);
     if (DateTime.now().difference(_lastPing) >= every) _ping();
   }
 
@@ -161,6 +160,31 @@ class _HostsPageState extends ConsumerState<HostsPage> {
     }
   }
 
+  Future<void> _importMxt({String? initialGroup}) => importMxtSessions(
+    context,
+    ref,
+    initialGroup: initialGroup,
+    onImportedToGroup: (group) {
+      if (mounted && _collapsedGroups.remove(group)) {
+        setState(() {});
+      }
+    },
+  );
+
+  Future<void> _exportGroupMxt(String groupKey, List<Host> hosts) =>
+      exportMxtGroup(context, ref, groupName: groupKey, hosts: hosts);
+
+  Future<void> _exportSelectedMxt(List<Host> selectedHosts) {
+    final distinctGroups = selectedHosts.map((h) => h.group.trim()).toSet();
+    final groupName = distinctGroups.length == 1 ? distinctGroups.first : '';
+    return exportMxtGroup(
+      context,
+      ref,
+      groupName: groupName,
+      hosts: selectedHosts,
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -231,10 +255,13 @@ class _HostsPageState extends ConsumerState<HostsPage> {
     final selectedHosts = hosts.where((h) => _selected.contains(h.id)).toList();
     final selecting = selectedHosts.isNotEmpty;
 
-    final isCompact =
-        MediaQuery.sizeOf(context).width < 600 || DesktopEnv.isMobile;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isCompact = screenWidth < 600 || DesktopEnv.isMobile;
+    final showImportLabel = !isCompact && screenWidth >= 760;
+    final buttonGap = isCompact ? 8.0 : 12.0;
     final localSupported = ref.watch(localShellLauncherProvider).supported;
-    final showHeaders = groupNames.length > 1 || groupNames.any((g) => g.isNotEmpty);
+    final showHeaders =
+        groupNames.length > 1 || groupNames.any((g) => g.isNotEmpty);
 
     return CallbackShortcuts(
       bindings: {
@@ -270,6 +297,7 @@ class _HostsPageState extends ConsumerState<HostsPage> {
                           () => _selected.addAll(filtered.map((h) => h.id)),
                         ),
                         onClear: _clearSelection,
+                        onExport: () => _exportSelectedMxt(selectedHosts),
                         onConnect: () => _connectMany(selectedHosts),
                         onDelete: () => _deleteMany(selectedHosts),
                       )
@@ -340,7 +368,7 @@ class _HostsPageState extends ConsumerState<HostsPage> {
                                 ),
                               ),
                             ),
-                            SizedBox(width: isCompact ? 10 : 12),
+                            SizedBox(width: buttonGap),
                             if (localSupported) ...[
                               if (isCompact)
                                 IconButton.outlined(
@@ -358,8 +386,28 @@ class _HostsPageState extends ConsumerState<HostsPage> {
                                   icon: const Icon(Icons.terminal),
                                   label: Text(strings.localTerminal),
                                 ),
-                              SizedBox(width: isCompact ? 10 : 12),
+                              SizedBox(width: buttonGap),
                             ],
+                            if (showImportLabel)
+                              Tooltip(
+                                message: strings.importMxtTooltip,
+                                child: OutlinedButton.icon(
+                                  key: const ValueKey('import-mxt'),
+                                  onPressed: _importMxt,
+                                  icon: const Icon(
+                                    Icons.file_download_outlined,
+                                  ),
+                                  label: Text(strings.importMxtButton),
+                                ),
+                              )
+                            else
+                              IconButton.outlined(
+                                key: const ValueKey('import-mxt'),
+                                onPressed: _importMxt,
+                                tooltip: strings.importMxtTooltip,
+                                icon: const Icon(Icons.file_download_outlined),
+                              ),
+                            SizedBox(width: buttonGap),
                             if (isCompact)
                               IconButton.filled(
                                 onPressed: () => showHostEditor(context),
@@ -386,6 +434,7 @@ class _HostsPageState extends ConsumerState<HostsPage> {
                           key: const ValueKey('empty-hosts'),
                           strings: strings,
                           onAdd: () => showHostEditor(context),
+                          onImport: _importMxt,
                         )
                       : filtered.isEmpty
                       ? _NoResults(
@@ -433,6 +482,10 @@ class _HostsPageState extends ConsumerState<HostsPage> {
                                               _keysFocus.requestFocus();
                                             }
                                           }),
+                                          onImportGroup: () =>
+                                              _importMxt(initialGroup: g),
+                                          onExportGroup: () =>
+                                              _exportGroupMxt(g, groups[g]!),
                                           onDeleteAll: () =>
                                               _deleteMany(groups[g]!),
                                         ),
