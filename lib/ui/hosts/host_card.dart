@@ -158,7 +158,7 @@ class HostCard extends ConsumerWidget {
                   ),
                 ),
                 if (ref.watch(
-                  settingsProvider.select((s) => s.pingHosts),
+                  settingsProvider.select((s) => s.effectivePingHosts),
                 )) ...[
                   const SizedBox(width: 8),
                   _Reachability(host: host, strings: strings),

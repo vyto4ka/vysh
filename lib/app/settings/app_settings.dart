@@ -111,6 +111,7 @@ class AppSettings {
     this.sftpSortAscending = true,
     this.checkForUpdates = true,
     this.updatePromptDays = 3,
+    this.quietMode = false,
   });
 
   final ThemeMode themeMode;
@@ -215,6 +216,16 @@ class AppSettings {
   /// Как часто всплывать окном о новой версии, дней (1, 3, 7).
   final int updatePromptDays;
 
+  /// Тихий (автономный) режим: без проверки обновлений, скрывает раздел
+  /// обновлений и отключает фоновые TCP/DNS-проверки доступности хостов.
+  final bool quietMode;
+
+  /// Фактически разрешена ли фоновая проверка доступности хостов.
+  bool get effectivePingHosts => !quietMode && pingHosts;
+
+  /// Фактически разрешена ли автоматическая проверка обновлений.
+  bool get effectiveCheckForUpdates => !quietMode && checkForUpdates;
+
   AppSettings copyWith({
     ThemeMode? themeMode,
     int? seedColor,
@@ -255,6 +266,7 @@ class AppSettings {
     bool? sftpSortAscending,
     bool? checkForUpdates,
     int? updatePromptDays,
+    bool? quietMode,
   }) => AppSettings(
     themeMode: themeMode ?? this.themeMode,
     seedColor: seedColor ?? this.seedColor,
@@ -297,6 +309,7 @@ class AppSettings {
     sftpSortAscending: sftpSortAscending ?? this.sftpSortAscending,
     checkForUpdates: checkForUpdates ?? this.checkForUpdates,
     updatePromptDays: updatePromptDays ?? this.updatePromptDays,
+    quietMode: quietMode ?? this.quietMode,
   );
 
   Map<String, Object?> toJson() => {
@@ -340,6 +353,7 @@ class AppSettings {
     'sftpSortAscending': sftpSortAscending,
     'checkForUpdates': checkForUpdates,
     'updatePromptDays': updatePromptDays,
+    'quietMode': quietMode,
   };
 
   factory AppSettings.fromJson(Map<String, Object?> json) => AppSettings(
@@ -415,6 +429,7 @@ class AppSettings {
       7 => 7,
       _ => 3,
     },
+    quietMode: json.boolean('quietMode') ?? false,
   );
 
   static double _finite(double? v, double fallback) =>

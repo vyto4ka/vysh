@@ -56,7 +56,7 @@ class _HostsPageState extends ConsumerState<HostsPage> {
 
   void _ping() {
     if (!mounted ||
-        !ref.read(settingsProvider).pingHosts ||
+        !ref.read(settingsProvider).effectivePingHosts ||
         ref.read(hostsProvider).isEmpty) {
       return;
     }
@@ -230,6 +230,9 @@ class _HostsPageState extends ConsumerState<HostsPage> {
 
     ref.listen(tabsProvider.select((t) => t.isHome), (_, home) {
       if (home) _pingIfStale();
+    });
+    ref.listen(settingsProvider.select((s) => s.effectivePingHosts), (prev, on) {
+      if (on && prev == false && _visible) _ping();
     });
 
     final filtered = hosts.where(_matches).toList();

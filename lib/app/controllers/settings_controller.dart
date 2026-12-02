@@ -141,6 +141,7 @@ class SettingsController extends Notifier<AppSettings> {
       _update(state.copyWith(checkForUpdates: v));
   void setUpdatePromptDays(int days) =>
       _update(state.copyWith(updatePromptDays: days));
+  void setQuietMode(bool v) => _update(state.copyWith(quietMode: v));
 
   void _update(AppSettings next) {
     state = next;

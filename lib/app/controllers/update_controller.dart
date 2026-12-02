@@ -18,7 +18,9 @@ const updateRecheckInterval = Duration(hours: 6);
 /// жёг лимит GitHub API (60 запросов в час) - ошибка остаётся в AsyncValue.
 final updateInfoProvider = FutureProvider<UpdateInfo?>((ref) async {
   UpdateService.currentVersion = appVersion;
-  final enabled = ref.watch(settingsProvider.select((s) => s.checkForUpdates));
+  final enabled = ref.watch(
+    settingsProvider.select((s) => s.effectiveCheckForUpdates),
+  );
   if (!enabled) return null;
 
   final timer = Timer(updateRecheckInterval, ref.invalidateSelf);

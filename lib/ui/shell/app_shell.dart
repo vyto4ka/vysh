@@ -6,6 +6,7 @@ import 'package:window_manager/window_manager.dart';
 import '../../infra/platform/capabilities.dart';
 import 'dart:async' show unawaited;
 
+import '../../app/controllers/settings_controller.dart';
 import '../../app/controllers/update_controller.dart';
 import '../../infra/storage/app_paths.dart';
 import '../../infra/storage/json_store.dart';
@@ -175,6 +176,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     // пропущенная версия не показывается). Первый показ - не в момент
     // подключения, а когда проверка завершится.
     ref.listen<AsyncValue<UpdateInfo?>>(updateInfoProvider, (prev, next) {
+      if (ref.read(settingsProvider).quietMode) return;
       final info = next.value;
       if (info == null) return;
       // Повторная проверка с той же версией не всплывает заново.
@@ -184,7 +186,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         return;
       }
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
+        if (!mounted || ref.read(settingsProvider).quietMode) return;
         unawaited(autoPromptForUpdate(context, ref, info));
       });
     });

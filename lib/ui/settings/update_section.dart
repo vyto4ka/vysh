@@ -61,10 +61,10 @@ class _UpdateSectionState extends ConsumerState<UpdateSection> {
         ),
         const SizedBox(height: 4),
         _UpdateStatusLine(
-          info: update.value ?? _manualInfo,
-          loading: update.isLoading || _checking,
-          hasError: update.hasError && _manualInfo == null,
-          autoCheckEnabled: s.checkForUpdates,
+          info: s.quietMode ? null : (update.value ?? _manualInfo),
+          loading: !s.quietMode && (update.isLoading || _checking),
+          hasError: !s.quietMode && update.hasError && _manualInfo == null,
+          autoCheckEnabled: s.effectiveCheckForUpdates,
           strings: strings,
           onCheck: () => _checkNow(context),
           onUpdate: (info) => showUpdateDialog(context, info),
@@ -76,7 +76,7 @@ class _UpdateSectionState extends ConsumerState<UpdateSection> {
   bool _checking = false;
 
   Future<void> _checkNow(BuildContext context) async {
-    if (_checking) return;
+    if (_checking || ref.read(settingsProvider).quietMode) return;
     final strings = context.strings;
     setState(() => _checking = true);
     try {

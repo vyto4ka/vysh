@@ -48,9 +48,9 @@ class _HomeTabsState extends ConsumerState<HomeTabs>
     });
     final count = ref.watch(hostsProvider.select((h) => h.length));
     final lang = ref.watch(settingsProvider.select((s) => s.language));
-    final hasUpdate = ref.watch(
-      updateInfoProvider.select((u) => u.value != null),
-    );
+    final quiet = ref.watch(settingsProvider.select((s) => s.quietMode));
+    final hasUpdate =
+        !quiet && ref.watch(updateInfoProvider.select((u) => u.value != null));
     final strings = AppStrings.of(context, lang);
     final scheme = Theme.of(context).colorScheme;
 

@@ -20,7 +20,7 @@ class PingSettings extends ConsumerWidget {
     final strings = AppStrings.of(context, s.language);
 
     return ExpandSection(
-      expanded: s.pingHosts,
+      expanded: s.effectivePingHosts,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

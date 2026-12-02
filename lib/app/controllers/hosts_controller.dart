@@ -9,6 +9,7 @@ import '../../domain/models/host.dart';
 import '../../domain/ports/secret_store.dart';
 import '../dependencies.dart';
 import '../terminal/terminal_session.dart';
+import 'settings_controller.dart';
 
 final hostsProvider = NotifierProvider<HostsController, List<Host>>(HostsController.new);
 
@@ -147,6 +148,9 @@ typedef Reachability = ({int? ms, String? error});
 
 final reachabilityProvider = FutureProvider.autoDispose
     .family<Reachability, (String, int)>((ref, target) async {
+  if (!ref.watch(settingsProvider.select((s) => s.effectivePingHosts))) {
+    return (ms: null, error: null);
+  }
   final host = target.$1.trim();
   final port = target.$2;
 

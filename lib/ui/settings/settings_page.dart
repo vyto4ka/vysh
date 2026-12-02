@@ -61,6 +61,11 @@ class SettingsPage extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    _QuietModeCard(
+                      enabled: s.quietMode,
+                      strings: strings,
+                      onChanged: ctrl.setQuietMode,
+                    ),
                     _Section(
                       icon: Icons.palette_outlined,
                       title: strings.appearanceSection,
@@ -133,8 +138,11 @@ class SettingsPage extends ConsumerWidget {
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
                           title: Text(strings.pingHostsTitle),
-                          value: s.pingHosts,
-                          onChanged: ctrl.setPingHosts,
+                          subtitle: s.quietMode
+                              ? Text(strings.pingDisabledByQuietMode)
+                              : null,
+                          value: s.effectivePingHosts,
+                          onChanged: s.quietMode ? null : ctrl.setPingHosts,
                         ),
                         const PingSettings(),
                         const SizedBox(height: 8),
@@ -284,13 +292,17 @@ class SettingsPage extends ConsumerWidget {
                           ),
                         ],
                       ),
-                    _Section(
-                      icon: Icons.system_update_outlined,
-                      title: strings.updatesSection,
-                      dot: ref.watch(
-                        updateInfoProvider.select((u) => u.value != null),
+                    ExpandSection(
+                      expanded: !s.quietMode,
+                      child: _Section(
+                        icon: Icons.system_update_outlined,
+                        title: strings.updatesSection,
+                        dot: !s.quietMode &&
+                            ref.watch(
+                              updateInfoProvider.select((u) => u.value != null),
+                            ),
+                        children: const [UpdateSection()],
                       ),
-                      children: const [UpdateSection()],
                     ),
                     _Section(
                       icon: Icons.info_outline,
@@ -346,6 +358,50 @@ class SettingsPage extends ConsumerWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _QuietModeCard extends StatelessWidget {
+  const _QuietModeCard({
+    required this.enabled,
+    required this.strings,
+    required this.onChanged,
+  });
+
+  final bool enabled;
+  final AppStrings strings;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Card(
+        key: const ValueKey('quiet-mode-card'),
+        clipBehavior: Clip.antiAlias,
+        child: SwitchListTile(
+          key: const ValueKey('quiet-mode-switch'),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 20,
+            vertical: 8,
+          ),
+          secondary: Icon(
+            Icons.cloud_off_outlined,
+            size: 22,
+            color: enabled ? scheme.primary : scheme.onSurfaceVariant,
+          ),
+          title: Text(strings.quietModeTitle, style: theme.textTheme.titleMedium),
+          subtitle: Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(strings.quietModeDesc),
+          ),
+          value: enabled,
+          onChanged: onChanged,
         ),
       ),
     );
