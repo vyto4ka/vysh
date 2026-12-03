@@ -1,3 +1,4 @@
+import 'dart:ffi' as ffi;
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -359,19 +360,77 @@ class LocalFiles {
     return (scheme == 'https' || scheme == 'http') && uri.host.isNotEmpty;
   }
 
-  static String _windowsPowerShell() {
-    final root = Platform.environment['SystemRoot'];
-    if (root != null && root.isNotEmpty) {
-      return '$root\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';
+  /// Открыть файл или URL через Win32 `ShellExecuteW` напрямую без запуска
+  /// `cmd.exe` или `powershell.exe` (не триггерит AMSI/EDR и не разбирает
+  /// спецсимволы пути как команды оболочки).
+  static void _winShellExecuteOpen(String path) {
+    final ole32 = ffi.DynamicLibrary.open('ole32.dll');
+    final alloc = ole32
+        .lookupFunction<
+          ffi.Pointer<ffi.Void> Function(ffi.Size),
+          ffi.Pointer<ffi.Void> Function(int)
+        >('CoTaskMemAlloc');
+    final free = ole32
+        .lookupFunction<
+          ffi.Void Function(ffi.Pointer<ffi.Void>),
+          void Function(ffi.Pointer<ffi.Void>)
+        >('CoTaskMemFree');
+    final shell32 = ffi.DynamicLibrary.open('shell32.dll');
+    final shellExecute = shell32
+        .lookupFunction<
+          ffi.IntPtr Function(
+            ffi.IntPtr,
+            ffi.Pointer<ffi.Uint16>,
+            ffi.Pointer<ffi.Uint16>,
+            ffi.Pointer<ffi.Uint16>,
+            ffi.Pointer<ffi.Uint16>,
+            ffi.Int32,
+          ),
+          int Function(
+            int,
+            ffi.Pointer<ffi.Uint16>,
+            ffi.Pointer<ffi.Uint16>,
+            ffi.Pointer<ffi.Uint16>,
+            ffi.Pointer<ffi.Uint16>,
+            int,
+          )
+        >('ShellExecuteW');
+
+    ffi.Pointer<ffi.Uint16> allocUtf16(String s) {
+      final units = s.codeUnits;
+      final ptr = alloc((units.length + 1) * 2).cast<ffi.Uint16>();
+      if (ptr == ffi.nullptr) {
+        throw const LocalFileFailure(LocalFileError.openFailed, {
+          'detail': 'CoTaskMemAlloc failed',
+        });
+      }
+      final view = ptr.asTypedList(units.length + 1);
+      view.setAll(0, units);
+      view[units.length] = 0;
+      return ptr;
     }
-    return 'powershell.exe';
+
+    final op = allocUtf16('open');
+    final target = allocUtf16(path);
+    try {
+      // SW_SHOWNORMAL = 1; возврат > 32 означает успех по документации Win32.
+      final rc = shellExecute(0, op, target, ffi.nullptr, ffi.nullptr, 1);
+      if (rc <= 32) {
+        throw LocalFileFailure(LocalFileError.openFailed, {
+          'detail': 'ShellExecuteW error $rc',
+        });
+      }
+    } finally {
+      free(op.cast());
+      free(target.cast());
+    }
   }
 
   /// Открыть файл программой по умолчанию. Бросает исключение при ошибке.
   ///
-  /// Windows: не через `cmd /c start` - cmd разбирает строку сам, и имя файла
-  /// с сервера вроде `a&calc` выполнило бы команду. PowerShell получает путь
-  /// через переменную окружения и не разбирает его как код.
+  /// Windows: прямой вызов Win32 `ShellExecuteW` без `cmd`/`powershell` —
+  /// имя файла с сервера не разбирается как код оболочки и не запускает
+  /// лишние дочерние процессы.
   static Future<void> openWithSystem(String path) async {
     if (kIsWeb) return;
     final url = isSafeHttpUrl(path);
@@ -384,25 +443,7 @@ class LocalFiles {
         ], mode: ProcessStartMode.detached);
         return;
       }
-      // Файл - Invoke-Item -LiteralPath (без разбора `[`/`*` как шаблона),
-      // ссылку - Start-Process.
-      final r = await Process.run(
-        _windowsPowerShell(),
-        [
-          '-NoProfile',
-          '-NonInteractive',
-          '-Command',
-          url
-              ? r'Start-Process -FilePath $env:VYSH_OPEN_PATH'
-              : r'Invoke-Item -LiteralPath $env:VYSH_OPEN_PATH',
-        ],
-        environment: {'VYSH_OPEN_PATH': path},
-      );
-      if (r.exitCode != 0) {
-        throw LocalFileFailure(LocalFileError.openFailed, {
-          'detail': '${r.stderr}'.trim(),
-        });
-      }
+      _winShellExecuteOpen(path);
     } else if (Platform.isAndroid) {
       try {
         await _filesChannel.invokeMethod<bool>('openFile', {'path': path});

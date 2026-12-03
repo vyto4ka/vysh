@@ -166,10 +166,11 @@ class AppStrings {
   String get invalidPort => isRu ? 'Некорректный порт' : 'Invalid port';
 
   // Настройки
-  String get quietModeTitle => isRu ? 'Тихий режим' : 'Quiet mode';
+  String get quietModeTitle =>
+      isRu ? 'Фоновые сетевые функции' : 'Background network features';
   String get quietModeDesc => isRu
-      ? 'Автономная работа без фоновой сетевой активности: скрывает раздел обновлений, не обращается к GitHub и не проверяет доступность хостов. Обновление — только вручную скачиванием релиза с GitHub.'
-      : 'Autonomous mode without background network activity: hides the updates section, never contacts GitHub, and disables host reachability checks. Update manually by downloading releases from GitHub.';
+      ? 'По умолчанию vysh работает в тихом автономном режиме без фоновой сетевой активности. Включите, чтобы разрешить проверку обновлений на GitHub и автоматический пинг хостов.'
+      : 'By default, vysh runs in quiet autonomous mode without background network activity. Enable to allow GitHub update checks and automatic host reachability pings.';
   String get pingDisabledByQuietMode =>
       isRu ? 'Отключено в тихом режиме' : 'Disabled in quiet mode';
   String get appearanceSection => isRu ? 'Внешний вид' : 'Appearance';

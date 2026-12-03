@@ -100,13 +100,7 @@ class NetDiag {
 
   void stop() {
     _stopped = true;
-    final p = _process;
-    // На Windows утилита - дочерний процесс cmd: kill() убил бы только cmd.
-    if (p != null && !kIsWeb && Platform.isWindows) {
-      Process.run('taskkill', ['/PID', '${p.pid}', '/T', '/F']).ignore();
-    } else {
-      p?.kill();
-    }
+    _process?.kill();
     _socket?.destroy();
   }
 
@@ -132,7 +126,7 @@ class NetDiag {
     _out.add(DiagLine.raw('\$ ${cmd.join(' ')}'));
     try {
       final p = (!kIsWeb && Platform.isWindows)
-          ? await Process.start('cmd', ['/c', 'chcp 65001 >nul & ${cmd.join(' ')}'])
+          ? await Process.start(cmd.first, cmd.sublist(1))
           : await Process.start(cmd.first, cmd.sublist(1), environment: {'LC_ALL': 'C'});
       _process = p;
       if (_stopped) {

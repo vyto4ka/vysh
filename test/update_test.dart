@@ -521,7 +521,11 @@ aaaabbbbccccddddeeeeffff0000111122223333444455556666777788889999  other-file.zip
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
-              documentStoreProvider.overrideWith((_, _) => _MemoryStore()),
+              documentStoreProvider.overrideWith(
+                (_, name) => _MemoryStore(
+                  name == 'settings.json' ? {'quietMode': false} : null,
+                ),
+              ),
               updateInfoProvider.overrideWith(
                 (ref) => UpdateService.checkForUpdate(force: false),
               ),
@@ -567,6 +571,7 @@ aaaabbbbccccddddeeeeffff0000111122223333444455556666777788889999  other-file.zip
 }
 
 class _MemoryStore implements DocumentStore {
+  _MemoryStore([this._data]);
   Object? _data;
   @override
   Object? readSync() => _data;

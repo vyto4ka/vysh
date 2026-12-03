@@ -62,9 +62,9 @@ class SettingsPage extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _QuietModeCard(
-                      enabled: s.quietMode,
+                      enabled: !s.quietMode,
                       strings: strings,
-                      onChanged: ctrl.setQuietMode,
+                      onChanged: (v) => ctrl.setQuietMode(!v),
                     ),
                     _Section(
                       icon: Icons.palette_outlined,
@@ -391,7 +391,7 @@ class _QuietModeCard extends StatelessWidget {
             vertical: 8,
           ),
           secondary: Icon(
-            Icons.cloud_off_outlined,
+            enabled ? Icons.cloud_outlined : Icons.cloud_off_outlined,
             size: 22,
             color: enabled ? scheme.primary : scheme.onSurfaceVariant,
           ),

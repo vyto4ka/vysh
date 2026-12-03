@@ -111,7 +111,7 @@ class AppSettings {
     this.sftpSortAscending = true,
     this.checkForUpdates = true,
     this.updatePromptDays = 3,
-    this.quietMode = false,
+    this.quietMode = true,
   });
 
   final ThemeMode themeMode;
@@ -429,7 +429,7 @@ class AppSettings {
       7 => 7,
       _ => 3,
     },
-    quietMode: json.boolean('quietMode') ?? false,
+    quietMode: json.boolean('quietMode') ?? true,
   );
 
   static double _finite(double? v, double fallback) =>

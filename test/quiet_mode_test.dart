@@ -52,24 +52,27 @@ void main() {
   });
 
   test(
-    'AppSettings сохраняет quietMode и вычисляет эффективные флаги сети',
+    'AppSettings по умолчанию в тихом режиме и корректно вычисляет эффективные флаги сети',
     () {
       const base = AppSettings(pingHosts: true, checkForUpdates: true);
-      expect(base.quietMode, isFalse);
-      expect(base.effectivePingHosts, isTrue);
-      expect(base.effectiveCheckForUpdates, isTrue);
+      expect(base.quietMode, isTrue);
+      expect(base.effectivePingHosts, isFalse);
+      expect(base.effectiveCheckForUpdates, isFalse);
 
-      final quiet = base.copyWith(quietMode: true);
-      expect(quiet.quietMode, isTrue);
-      expect(quiet.pingHosts, isTrue);
-      expect(quiet.checkForUpdates, isTrue);
-      expect(quiet.effectivePingHosts, isFalse);
-      expect(quiet.effectiveCheckForUpdates, isFalse);
+      final active = base.copyWith(quietMode: false);
+      expect(active.quietMode, isFalse);
+      expect(active.pingHosts, isTrue);
+      expect(active.checkForUpdates, isTrue);
+      expect(active.effectivePingHosts, isTrue);
+      expect(active.effectiveCheckForUpdates, isTrue);
 
-      final restored = AppSettings.fromJson(quiet.toJson());
-      expect(restored.quietMode, isTrue);
+      final restored = AppSettings.fromJson(active.toJson());
+      expect(restored.quietMode, isFalse);
       expect(restored.pingHosts, isTrue);
       expect(restored.checkForUpdates, isTrue);
+
+      // При отсутствии ключа в JSON по умолчанию включается тихий режим.
+      expect(AppSettings.fromJson(const {}).quietMode, isTrue);
     },
   );
 
@@ -91,7 +94,6 @@ void main() {
       };
 
       final settingsStore = _MemoryStore({
-        'quietMode': true,
         'pingHosts': true,
         'checkForUpdates': true,
       });
@@ -121,10 +123,9 @@ void main() {
   );
 
   testWidgets(
-    'переключатель тихого режима стоит в самом верху настроек, скрывает Обновления и блокирует пинг',
+    'верхний переключатель по умолчанию выключен (тихий режим), а при активации открывает Обновления и пинг',
     (tester) async {
       final settingsStore = _MemoryStore({
-        'quietMode': false,
         'pingHosts': true,
         'checkForUpdates': false,
       });
@@ -155,43 +156,46 @@ void main() {
 
       final quietFinder = find.byKey(const ValueKey('quiet-mode-switch'));
       expect(quietFinder, findsOneWidget);
-      expect(find.byType(UpdateSection), findsOneWidget);
 
-      // Карточка тихого режима расположена строго выше первого раздела («Appearance»).
+      // По умолчанию переключатель выключен — тихий режим активен.
+      final initialSwitch = tester.widget<SwitchListTile>(quietFinder);
+      expect(initialSwitch.value, isFalse);
+      expect(find.byType(UpdateSection), findsNothing);
+      expect(find.text('Updates'), findsNothing);
+      expect(find.text('Disabled in quiet mode'), findsOneWidget);
+
+      // Карточка расположена строго выше первого раздела («Appearance»).
       final quietTop = tester.getTopLeft(quietFinder).dy;
       final appearanceTop = tester.getTopLeft(find.text('Appearance')).dy;
       expect(quietTop, lessThan(appearanceTop));
 
-      // Включаем тихий режим.
-      await tester.tap(quietFinder);
-      await tester.pumpAndSettle();
-
-      // Раздел обновлений полностью скрыт и размонтирован.
-      expect(find.byType(UpdateSection), findsNothing);
-      expect(find.text('Updates'), findsNothing);
-
-      // Переключатель пинга хостов заблокирован, но исходные пользовательские флаги в JSON сохранены.
-      expect(find.text('Disabled in quiet mode'), findsOneWidget);
-      final pingTile = tester.widget<SwitchListTile>(
+      final initialPingTile = tester.widget<SwitchListTile>(
         find.widgetWithText(SwitchListTile, 'Check host reachability'),
       );
-      expect(pingTile.value, isFalse);
-      expect(pingTile.onChanged, isNull);
+      expect(initialPingTile.value, isFalse);
+      expect(initialPingTile.onChanged, isNull);
 
-      final saved = settingsStore.data as Map<String, Object?>;
-      expect(saved['quietMode'], isTrue);
-      expect(saved['pingHosts'], isTrue);
-
-      // Выключаем тихий режим — раздел обновлений и настройка пинга возвращаются.
+      // Активируем верхнюю плашку — развязываем руки приложению.
       await tester.tap(quietFinder);
       await tester.pumpAndSettle();
 
       expect(find.byType(UpdateSection), findsOneWidget);
-      final restoredPingTile = tester.widget<SwitchListTile>(
+      final enabledPingTile = tester.widget<SwitchListTile>(
         find.widgetWithText(SwitchListTile, 'Check host reachability'),
       );
-      expect(restoredPingTile.value, isTrue);
-      expect(restoredPingTile.onChanged, isNotNull);
+      expect(enabledPingTile.value, isTrue);
+      expect(enabledPingTile.onChanged, isNotNull);
+
+      final saved = settingsStore.data as Map<String, Object?>;
+      expect(saved['quietMode'], isFalse);
+      expect(saved['pingHosts'], isTrue);
+
+      // Выключаем обратно — возвращается тихий режим.
+      await tester.tap(quietFinder);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(UpdateSection), findsNothing);
+      expect((settingsStore.data as Map<String, Object?>)['quietMode'], isTrue);
     },
   );
 
