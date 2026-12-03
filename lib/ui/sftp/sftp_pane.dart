@@ -424,8 +424,9 @@ class _SftpPaneState extends ConsumerState<SftpPane> {
   }) async {
     try {
       await action();
-      if (refresh) await _refresh();
+      if (refresh && mounted) await _refresh();
     } catch (e) {
+      if (!mounted) return;
       _toast(_s.errorText(e), error: true);
     }
   }
@@ -455,13 +456,13 @@ class _SftpPaneState extends ConsumerState<SftpPane> {
 
   Future<void> _uploadFiles() async {
     final files = await openFiles(confirmButtonText: _s.uploadAction);
-    if (files.isEmpty || _cwd == null) return;
+    if (!mounted || files.isEmpty || _cwd == null) return;
     await _upload(files.map((f) => f.path).toList());
   }
 
   Future<void> _uploadFolder() async {
     final dir = await getDirectoryPath(confirmButtonText: _s.uploadAction);
-    if (dir == null || _cwd == null) return;
+    if (!mounted || dir == null || _cwd == null) return;
     await _upload([dir]);
   }
 
@@ -491,7 +492,7 @@ class _SftpPaneState extends ConsumerState<SftpPane> {
         entries,
         resolveConflict: _resolveConflict,
       );
-      if (path != null) {
+      if (path != null && mounted) {
         _toast(
           DesktopEnv.isMobile
               ? _s.downloadingToDownloads
@@ -504,7 +505,7 @@ class _SftpPaneState extends ConsumerState<SftpPane> {
   Future<void> _downloadTo(List<RemoteEntry> entries) async {
     if (entries.isEmpty) return;
     final dir = await getDirectoryPath(confirmButtonText: _s.saveHere);
-    if (dir == null) return;
+    if (!mounted || dir == null) return;
     await _run(
       () async => _actions?.download(
         entries,
@@ -523,8 +524,14 @@ class _SftpPaneState extends ConsumerState<SftpPane> {
     await _run(
       () async => _actions?.openLocally(
         e,
-        onUploaded: (name) => _toast(_s.savedOnServer(name)),
-        onError: (message) => _toast(message(_s), error: true),
+        onUploaded: (name) {
+          if (!mounted) return;
+          _toast(_s.savedOnServer(name));
+        },
+        onError: (message) {
+          if (!mounted) return;
+          _toast(message(_s), error: true);
+        },
       ),
       refresh: false,
     );
@@ -547,13 +554,13 @@ class _SftpPaneState extends ConsumerState<SftpPane> {
       title: _s.newFolder,
       label: _s.folderName,
     );
-    if (name == null || name.isEmpty || _cwd == null) return;
+    if (!mounted || name == null || name.isEmpty || _cwd == null) return;
     await _run(() async => (await _sftp()).mkdir(_joinPath(_cwd!, name)));
   }
 
   Future<void> _mkfile() async {
     final name = await askText(context, title: _s.newFile, label: _s.fileName);
-    if (name == null || name.isEmpty || _cwd == null) return;
+    if (!mounted || name == null || name.isEmpty || _cwd == null) return;
     final target = _joinPath(_cwd!, name);
     await _run(() async => createEmptySftpFile(await _sftp(), target));
     if (mounted) {
@@ -574,7 +581,7 @@ class _SftpPaneState extends ConsumerState<SftpPane> {
       label: _s.newNameHint,
       initial: e.name,
     );
-    if (name == null || name.isEmpty || name == e.name) return;
+    if (!mounted || name == null || name.isEmpty || name == e.name) return;
     await _run(
       () async =>
           (await _sftp()).rename(e.path, _joinPath(_parentOf(e.path), name)),
@@ -598,14 +605,14 @@ class _SftpPaneState extends ConsumerState<SftpPane> {
 
   Future<void> _chmod(RemoteEntry e) async {
     final mode = await askPermissions(context, e);
-    if (mode == null) return;
+    if (!mounted || mode == null) return;
     await _run(() async => (await _sftp()).chmod(e.path, mode));
   }
 
   Future<void> _delete(List<RemoteEntry> entries) async {
     if (entries.isEmpty) return;
     final ok = await confirmDelete(context, entries);
-    if (!ok) return;
+    if (!mounted || !ok) return;
     final targetCwd = _cwd;
     final hasDirs = entries.any((e) => e.isDir && !e.isLink);
     if (!hasDirs && entries.length <= 3) {
@@ -614,6 +621,7 @@ class _SftpPaneState extends ConsumerState<SftpPane> {
     }
     try {
       final sftp = await _sftp();
+      if (!mounted) return;
       ref
           .read(transferQueueProvider.notifier)
           .enqueue(
@@ -630,17 +638,20 @@ class _SftpPaneState extends ConsumerState<SftpPane> {
             },
           );
     } catch (e) {
+      if (!mounted) return;
       _toast(_s.errorText(e), error: true);
     }
   }
 
   void _copyOrCut(List<RemoteEntry> entries, {required bool cut}) {
     if (entries.isEmpty) return;
+    final session = ref.read(tabsProvider.notifier).sessionOf(widget.tab.id);
+    if (session == null) return;
     ref
         .read(sftpClipboardProvider.notifier)
         .setEntries(
           sourceIdentity: _fsIdentity,
-          openSource: _sftp,
+          openSource: session.sftp,
           entries: entries,
           cut: cut,
         );
@@ -650,8 +661,10 @@ class _SftpPaneState extends ConsumerState<SftpPane> {
     final clip = ref.read(sftpClipboardProvider);
     final dir = _cwd;
     if (clip == null || clip.entries.isEmpty || dir == null) return;
+    final clipNotifier = ref.read(sftpClipboardProvider.notifier);
     await _run(() async {
       final target = await _sftp();
+      if (!mounted) return;
       await pasteSftpClipboard(
         clip: clip,
         targetIdentity: _fsIdentity,
@@ -662,7 +675,8 @@ class _SftpPaneState extends ConsumerState<SftpPane> {
         queue: ref.read(transferQueueProvider.notifier),
         resolveConflict: _resolveConflict,
         onCompleted: (copied, skipped) {
-          if (clip.cut) ref.read(sftpClipboardProvider.notifier).clear();
+          if (clip.cut) clipNotifier.clear();
+          if (!mounted) return;
           _toast(_s.copiedCount(copied, skipped));
         },
         onSettled: () {
@@ -696,6 +710,7 @@ class _SftpPaneState extends ConsumerState<SftpPane> {
     );
     await _run(() async {
       final target = await _sftp();
+      if (!mounted) return;
       await pasteSftpClipboard(
         clip: clip,
         targetIdentity: _fsIdentity,
@@ -706,6 +721,7 @@ class _SftpPaneState extends ConsumerState<SftpPane> {
         queue: ref.read(transferQueueProvider.notifier),
         resolveConflict: _resolveConflict,
         onCompleted: (copied, skipped) {
+          if (!mounted) return;
           _toast(_s.copiedCount(copied, skipped));
         },
         onSettled: () {
@@ -835,16 +851,20 @@ class _SftpPaneState extends ConsumerState<SftpPane> {
     final top = rowIndex * itemHeight;
     final bottom = top + itemHeight;
     final pos = scroll.position;
+    final scrollDuration = AppMotion.duration(
+      context,
+      const Duration(milliseconds: 120),
+    );
     if (top < pos.pixels) {
       scroll.animateTo(
         top,
-        duration: const Duration(milliseconds: 120),
+        duration: scrollDuration,
         curve: Curves.easeOut,
       );
     } else if (bottom > pos.pixels + pos.viewportDimension) {
       scroll.animateTo(
         (bottom - pos.viewportDimension).clamp(0.0, pos.maxScrollExtent),
-        duration: const Duration(milliseconds: 120),
+        duration: scrollDuration,
         curve: Curves.easeOut,
       );
     }

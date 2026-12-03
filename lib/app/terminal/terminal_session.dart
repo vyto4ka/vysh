@@ -393,7 +393,10 @@ class TerminalSession extends ChangeNotifier {
     _attachShell(shell);
 
     _setStatus(SessionStatus.ready);
-    shell.done.then((_) => _onEnded(gen, clean: true));
+    shell.done.then(
+      (_) => _onEnded(gen, clean: true),
+      onError: (_) => _onEnded(gen, clean: false),
+    );
   }
 
   Future<void> _connectRemote(
@@ -431,8 +434,14 @@ class TerminalSession extends ChangeNotifier {
 
     _setStatus(SessionStatus.ready);
 
-    shell.done.then((_) => _onEnded(gen, clean: true));
-    transport.done.then((_) => _onEnded(gen, clean: false));
+    shell.done.then(
+      (_) => _onEnded(gen, clean: true),
+      onError: (_) => _onEnded(gen, clean: false),
+    );
+    transport.done.then(
+      (_) => _onEnded(gen, clean: false),
+      onError: (_) => _onEnded(gen, clean: false),
+    );
   }
 
   void _attachShell(TerminalShell shell) {
@@ -469,17 +478,20 @@ class TerminalSession extends ChangeNotifier {
     _outputSub = shell.output
         .cast<List<int>>()
         .transform(const Utf8Decoder(allowMalformed: true))
-        .listen((chunk) {
-          terminal.write(chunk);
-          _remoteDirDirty = true;
-          if (_currentDirectory.watched && !_oscDirectoryReported) {
-            _dirDebounce?.cancel();
-            _dirDebounce = Timer(
-              const Duration(milliseconds: 220),
-              refreshWorkingDirectory,
-            );
-          }
-        });
+        .listen(
+          (chunk) {
+            terminal.write(chunk);
+            _remoteDirDirty = true;
+            if (_currentDirectory.watched && !_oscDirectoryReported) {
+              _dirDebounce?.cancel();
+              _dirDebounce = Timer(
+                const Duration(milliseconds: 220),
+                refreshWorkingDirectory,
+              );
+            }
+          },
+          onError: (_) {},
+        );
   }
 
   /// Разорвать активное или устанавливаемое соединение, оставив вкладку открытой.
@@ -515,6 +527,7 @@ class TerminalSession extends ChangeNotifier {
     if (_disposed) return;
     _disposed = true;
     _gen++;
+    _memPassword = null;
     // Прерываем незавершённую попытку: сокет закроется сразу,
     // а не после таймаута.
     final cancel = _cancelAttempt;
@@ -586,6 +599,22 @@ class TerminalSession extends ChangeNotifier {
 
   // ─── Подключение ──────────────────────────────────────────────────
 
+  /// Очистить SSH-баннер от управляющих и ANSI/OSC-последовательностей
+  /// (RFC 4252 §5.4), оставив печатные символы, пробелы, `\t`, `\r`, `\n`.
+  static String sanitizeBanner(String raw) {
+    final out = StringBuffer();
+    for (final rune in raw.runes) {
+      if (rune == 0x09 || rune == 0x0A || rune == 0x0D) {
+        out.writeCharCode(rune);
+      } else if (rune < 0x20 || rune == 0x7F || (rune >= 0x80 && rune <= 0x9F)) {
+        continue;
+      } else {
+        out.writeCharCode(rune);
+      }
+    }
+    return out.toString();
+  }
+
   Future<SshTransport> _authenticate(Future<void> abort) async {
     final keepSec = host.keepAliveSeconds ?? defaultKeepAliveSeconds;
     final auth = SessionAuthenticator(
@@ -599,7 +628,9 @@ class TerminalSession extends ChangeNotifier {
       log: _log,
       info: (text) => _info(text(_strings())),
       error: _error,
-      banner: (b) => terminal.write('${b.replaceAll('\n', '\r\n')}\r\n'),
+      banner: (b) => terminal.write(
+        '${sanitizeBanner(b).replaceAll('\n', '\r\n')}\r\n',
+      ),
     );
     try {
       return await auth.connect(abort);
@@ -640,6 +671,7 @@ class TerminalSession extends ChangeNotifier {
   void _teardown() {
     _dirDebounce?.cancel();
     _dirDebounce = null;
+    _refreshingDir = false;
     _oscDirectoryReported = false;
     _remoteDirDirty = true;
     _remoteDirFailures = 0;

@@ -118,7 +118,7 @@ class _HostsPageState extends ConsumerState<HostsPage> {
           ],
         ),
       );
-      if (ok != true) return;
+      if (ok != true || !mounted) return;
     }
     ref.read(tabsProvider.notifier).openHosts(hosts);
     _clearSelection();
@@ -150,14 +150,12 @@ class _HostsPageState extends ConsumerState<HostsPage> {
         ],
       ),
     );
-    if (ok != true) return;
+    if (ok != true || !mounted) return;
     ref.read(hostsProvider.notifier).removeMany(hosts.map((h) => h.id));
     _clearSelection();
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.strings.hostsDeleted(hosts.length))),
-      );
-    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(context.strings.hostsDeleted(hosts.length))),
+    );
   }
 
   Future<void> _importMxt({String? initialGroup}) => importMxtSessions(

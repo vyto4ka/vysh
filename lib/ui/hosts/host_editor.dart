@@ -136,7 +136,7 @@ class _HostEditorSheetState extends ConsumerState<_HostEditorSheet> {
           ? null
           : expandHome('~/.ssh'),
     );
-    if (file == null) return;
+    if (file == null || !mounted) return;
     if (PlatformCapabilities.sharedDownloads) {
       // На Android file_selector возвращает копию из cacheDir, которую ОС
       // может очистить. Копируем ключ в постоянную папку профиля `keys/`.
@@ -152,12 +152,14 @@ class _HostEditorSheetState extends ConsumerState<_HostEditorSheet> {
         } finally {
           LocalFiles.releasePath(target.path);
         }
+        if (!mounted) return;
         _form.keyPath.text = target.path;
         return;
       } catch (e) {
         debugPrint('vysh: не удалось скопировать ключ в профиль: $e');
       }
     }
+    if (!mounted) return;
     _form.keyPath.text = file.path;
   }
 

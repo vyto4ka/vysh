@@ -30,16 +30,21 @@ class BackupCrypto {
         List<int>.generate(32, (_) => random.nextInt(256)));
     final iv = Uint8List.fromList(
         List<int>.generate(12, (_) => random.nextInt(256)));
-    final cipher = GCMBlockCipher(AESEngine())
-      ..init(
+    final key = _key(password, salt);
+    final cipher = GCMBlockCipher(AESEngine());
+    try {
+      cipher.init(
         true,
         AEADParameters(
-          KeyParameter(_key(password, salt)),
+          KeyParameter(key),
           128, // размер GCM-тега в битах
           iv,
           Uint8List(0),
         ),
       );
+    } finally {
+      key.fillRange(0, key.length, 0);
+    }
     final secret = cipher.process(plain);
     final out = BytesBuilder()
       ..add(magic)
@@ -67,11 +72,16 @@ class BackupCrypto {
     final iv = Uint8List.sublistView(bytes, o, o + ivLen);
     o += ivLen;
     final secret = Uint8List.sublistView(bytes, o);
-    final cipher = GCMBlockCipher(AESEngine())
-      ..init(
+    final key = _key(password, salt);
+    final cipher = GCMBlockCipher(AESEngine());
+    try {
+      cipher.init(
         false,
-        AEADParameters(KeyParameter(_key(password, salt)), 128, iv, Uint8List(0)),
+        AEADParameters(KeyParameter(key), 128, iv, Uint8List(0)),
       );
+    } finally {
+      key.fillRange(0, key.length, 0);
+    }
     try {
       return cipher.process(secret);
     } on FormatException {

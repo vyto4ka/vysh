@@ -71,7 +71,7 @@ void main() {
         username: 'root',
       );
 
-  test('открытый бэкап: JSON, секреты внутри', () async {
+  test('открытый бэкап: JSON без секретов из keyring', () async {
     final c = makeContainer(stores, secrets);
     addTearDown(c.dispose);
     stores.get('hosts.json').data = [host('a').toJson(), host('b').toJson()];
@@ -80,14 +80,14 @@ void main() {
 
     final f = File('${tmp.path}/plain.vyshbak');
     final count = await c.read(backupControllerProvider).create(f);
-    expect(count, 1);
+    expect(count, 0);
 
     final text = f.readAsStringSync();
     expect(text, contains('"format": "vysh-backup"'));
-    expect(text, contains('pw-a'));
+    expect(text, isNot(contains('pw-a')));
     final data = await BackupController.readBackup(f);
     expect(data.hosts.length, 2);
-    expect(data.secrets[passwordKey('a')], 'pw-a');
+    expect(data.secrets, isEmpty);
   });
 
   test('шифрованный бэкап: неверный пароль отклоняется, верный читается',

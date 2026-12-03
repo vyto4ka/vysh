@@ -19,22 +19,26 @@ class BackupController {
 
   final Ref _ref;
 
-  /// Собрать данные бэкапа. Пароли включаются, когда SecretStore доступен:
-  /// при недоступном хранилище бэкап без паролей лучше, чем никакого.
-  Future<BackupData> _collect() async {
+  /// Собрать данные бэкапа. Секреты из SecretStore включаются только когда
+  /// [includeSecrets] == true (то есть бэкап шифруется паролем), чтобы
+  /// пароли из системного хранилища не утекали в открытый JSON.
+  Future<BackupData> _collect({required bool includeSecrets}) async {
     final secrets = <String, String>{};
-    final store = _ref.read(secretStoreProvider);
-    final hosts = _ref.read(hostsProvider);
-    for (final h in hosts) {
-      for (final key in [passwordKey(h.id), passphraseKey(h.id)]) {
-        try {
-          final v = await store.read(key);
-          if (v != null && v.isNotEmpty) secrets[key] = v;
-        } on Object {
-          // Нет keyring-демона и т.п. - секреты не попадут в бэкап.
+    if (includeSecrets) {
+      final store = _ref.read(secretStoreProvider);
+      final hosts = _ref.read(hostsProvider);
+      for (final h in hosts) {
+        for (final key in [passwordKey(h.id), passphraseKey(h.id)]) {
+          try {
+            final v = await store.read(key);
+            if (v != null && v.isNotEmpty) secrets[key] = v;
+          } on Object {
+            // Нет keyring-демона и т.п. - секреты не попадут в бэкап.
+          }
         }
       }
     }
+    final hosts = _ref.read(hostsProvider);
     Object? read(String name) =>
         _ref.read(documentStoreProvider(name)).readSync();
     return BackupData(
@@ -46,10 +50,10 @@ class BackupController {
     );
   }
 
-  /// Собрать байты бэкапа. С пустым [password] - открытый JSON,
-  /// с паролем - AES-256-GCM. Возвращает байты и число секретов.
+  /// Собрать байты бэкапа. С пустым [password] - открытый JSON без секретов,
+  /// с паролем - AES-256-GCM с секретами. Возвращает байты и число секретов.
   Future<(Uint8List, int)> createBytes({String password = ''}) async {
-    final data = await _collect();
+    final data = await _collect(includeSecrets: password.isNotEmpty);
     final plain = Uint8List.fromList(utf8.encode(data.encodeJson()));
     final bytes = password.isEmpty
         ? plain
@@ -57,16 +61,21 @@ class BackupController {
     return (bytes, data.secrets.length);
   }
 
-  /// Записать бэкап в [file]. С пустым [password] - открытый JSON,
-  /// с паролем - AES-256-GCM. Возвращает число секретов в бэкапе.
+  /// Записать бэкап в [file]. С пустым [password] - открытый JSON без секретов,
+  /// с паролем - AES-256-GCM с секретами. Возвращает число секретов в бэкапе.
   Future<int> create(File file, {String password = ''}) async {
-    final data = await _collect();
+    final data = await _collect(includeSecrets: password.isNotEmpty);
     final plain = Uint8List.fromList(utf8.encode(data.encodeJson()));
     final bytes = password.isEmpty
         ? plain
         : await Isolate.run(() => BackupCrypto.encrypt(plain, password));
     final tmp = File('${file.path}.vysh-tmp');
     await tmp.writeAsBytes(bytes, flush: true);
+    if (Platform.isLinux || Platform.isMacOS) {
+      try {
+        await Process.run('chmod', ['600', tmp.path]);
+      } catch (_) {}
+    }
     await tmp.rename(file.path);
     return data.secrets.length;
   }

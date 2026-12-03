@@ -24,8 +24,15 @@ class DartSsh2Sftp implements SftpSession {
     final names = await _c.listdir(path);
     final entries = <RemoteEntry>[];
     for (final n in names) {
-      if (n.filename == '.' || n.filename == '..') continue;
-      entries.add(_entry(remoteJoin(path, n.filename), n.filename, n.attr));
+      final name = n.filename;
+      if (name.isEmpty ||
+          name == '.' ||
+          name == '..' ||
+          name.contains('/') ||
+          name.contains('\x00')) {
+        continue;
+      }
+      entries.add(_entry(remoteJoin(path, name), name, n.attr));
     }
     // Для симлинков узнаём, указывают ли они на папку (не более 8 запросов одновременно).
     final linkIndices = <int>[
@@ -111,6 +118,7 @@ class DartSsh2Sftp implements SftpSession {
     RandomAccessFile? out;
     StreamSubscription<Uint8List>? sub;
     Timer? stall;
+    Future<void>? pendingWrite;
     final finished = Completer<void>();
     void fail(Object e) {
       if (!finished.isCompleted) finished.completeError(e);
@@ -140,7 +148,8 @@ class DartSsh2Sftp implements SftpSession {
           // Пока порция пишется на диск, следующие не принимаем:
           // медленный диск не копит весь файл в памяти.
           sub!.pause();
-          o.writeFrom(chunk).then((_) {
+          pendingWrite = o.writeFrom(chunk).then((_) {
+            if (finished.isCompleted) return;
             bytes += chunk.length;
             onProgress(bytes);
             resetStall();
@@ -149,7 +158,14 @@ class DartSsh2Sftp implements SftpSession {
         },
         onError: fail,
         onDone: () {
-          if (!finished.isCompleted) finished.complete();
+          final pending = pendingWrite;
+          if (pending == null) {
+            if (!finished.isCompleted) finished.complete();
+            return;
+          }
+          pending.whenComplete(() {
+            if (!finished.isCompleted) finished.complete();
+          });
         },
         cancelOnError: true,
       );
@@ -158,6 +174,9 @@ class DartSsh2Sftp implements SftpSession {
       stall?.cancel();
       // Отмена чтения ждёт ответа сервера на текущий запрос - не блокируемся.
       unawaited(sub?.cancel().catchError((_) {}));
+      try {
+        await pendingWrite;
+      } catch (_) {}
       try {
         await out?.close();
       } catch (_) {}
@@ -243,15 +262,46 @@ class DartSsh2Sftp implements SftpSession {
     if (truncate) mode = mode | SftpFileOpenMode.truncate;
     if (exclusive) mode = mode | SftpFileOpenMode.exclusive;
     final file = await _c.open(path, mode: mode);
+    Timer? stall;
+    var stalled = false;
     try {
       final stream = local.openRead().map(
         (c) => c is Uint8List ? c : Uint8List.fromList(c),
       );
-      final writer = file.write(stream, onProgress: onProgress);
+      late final SftpFileWriter writer;
+      void resetStall() {
+        stall?.cancel();
+        stall = Timer(_stallTimeout, () {
+          stalled = true;
+          writer.abort();
+        });
+      }
+
+      writer = file.write(
+        stream,
+        onProgress: (n) {
+          resetStall();
+          onProgress(n);
+        },
+      );
       cancel.onCancel(() => writer.abort());
+      resetStall();
       await writer.done;
+      if (stalled) {
+        throw const SftpFailure(SftpFailureCode.failed, {
+          'detail': 'Transfer stalled',
+        });
+      }
       if (cancel.isCancelled) throw const TransferCancelled();
+    } catch (_) {
+      if (stalled) {
+        throw const SftpFailure(SftpFailureCode.failed, {
+          'detail': 'Transfer stalled',
+        });
+      }
+      rethrow;
     } finally {
+      stall?.cancel();
       await _closeQuietly(file);
     }
   }

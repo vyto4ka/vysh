@@ -110,9 +110,11 @@ class LocalFileSession implements SftpSession {
     required CancelToken cancel,
     required ProgressCallback onProgress,
   }) async {
-    final source = await File(remotePath).open();
-    final sink = await local.open(mode: FileMode.write);
+    RandomAccessFile? source;
+    RandomAccessFile? sink;
     try {
+      source = await File(remotePath).open();
+      sink = await local.open(mode: FileMode.write);
       var done = 0;
       while (true) {
         if (cancel.isCancelled) throw const TransferCancelled();
@@ -123,8 +125,12 @@ class LocalFileSession implements SftpSession {
         onProgress(done);
       }
     } finally {
-      await source.close();
-      await sink.close();
+      try {
+        await source?.close();
+      } catch (_) {}
+      try {
+        await sink?.close();
+      } catch (_) {}
     }
   }
 
@@ -144,7 +150,9 @@ class LocalFileSession implements SftpSession {
       if (cancel.isCancelled) throw const TransferCancelled();
       await part.rename(remotePath);
     } finally {
-      await dir.delete(recursive: true);
+      try {
+        await dir.delete(recursive: true);
+      } catch (_) {}
     }
   }
 }

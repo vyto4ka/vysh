@@ -120,25 +120,43 @@ class UpdateInstaller {
 
   // ── Скачивание ──
 
-  static Future<void> _download(
-    UpdateInfo info,
-    File target,
-    void Function(int, int)? onProgress,
-  ) async {
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 15);
-    try {
-      final request = await client
-          .getUrl(Uri.parse(info.downloadUrl))
-          .timeout(
-            const Duration(seconds: 15),
-            onTimeout: () {
-              client.close(force: true);
-              throw const UpdateInstallException(
-                UpdateInstallError.downloadFailed,
-              );
-            },
+  /// Разрешённые хосты для скачивания релизов и контрольных сумм.
+  static bool isTrustedDownloadUrl(String raw) {
+    final uri = Uri.tryParse(raw.trim());
+    if (uri == null || uri.scheme.toLowerCase() != 'https') return false;
+    final host = uri.host.toLowerCase();
+    if (host.isEmpty) return false;
+    return host == 'github.com' ||
+        host.endsWith('.github.com') ||
+        host.endsWith('.githubusercontent.com');
+  }
+
+  /// Выполнить GET-запрос с ручной проверкой каждого редиректа (защита от
+  /// HTTPS -> HTTP downgrade и редиректов на недоверенные домены).
+  static Future<HttpClientResponse> _getTrusted(
+    HttpClient client,
+    String initialUrl, {
+    int maxRedirects = 5,
+  }) async {
+    var current = initialUrl;
+    for (var hop = 0; hop <= maxRedirects; hop++) {
+      if (!isTrustedDownloadUrl(current)) {
+        throw UpdateInstallException(
+          UpdateInstallError.downloadFailed,
+          'untrusted URL: $current',
+        );
+      }
+      final uri = Uri.parse(current);
+      final request = await client.getUrl(uri).timeout(
+        const Duration(seconds: 15),
+        onTimeout: () {
+          client.close(force: true);
+          throw const UpdateInstallException(
+            UpdateInstallError.downloadFailed,
           );
+        },
+      );
+      request.followRedirects = false;
       request.headers.set(HttpHeaders.userAgentHeader, 'vysh-updater');
 
       final response = await request.close().timeout(
@@ -148,6 +166,30 @@ class UpdateInstaller {
           throw const UpdateInstallException(UpdateInstallError.downloadFailed);
         },
       );
+      if (response.isRedirect &&
+          response.headers.value(HttpHeaders.locationHeader) != null) {
+        final loc = response.headers.value(HttpHeaders.locationHeader)!;
+        unawaited(response.drain<void>().catchError((_) {}));
+        current = uri.resolve(loc).toString();
+        continue;
+      }
+      return response;
+    }
+    throw const UpdateInstallException(
+      UpdateInstallError.downloadFailed,
+      'too many redirects',
+    );
+  }
+
+  static Future<void> _download(
+    UpdateInfo info,
+    File target,
+    void Function(int, int)? onProgress,
+  ) async {
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 15);
+    try {
+      final response = await _getTrusted(client, info.downloadUrl);
       if (response.statusCode != 200) {
         throw UpdateInstallException(
           UpdateInstallError.downloadFailed,
@@ -172,7 +214,7 @@ class UpdateInstaller {
       } finally {
         await sink.close();
       }
-      // Недокачанный файл не применяем, даже если для релиза нет хеша.
+      // Недокачанный файл не применяем.
       if (total > 0 && received != total) {
         throw UpdateInstallException(
           UpdateInstallError.downloadFailed,
@@ -199,14 +241,15 @@ class UpdateInstaller {
 
   // ── Проверка хеша ──
 
-  /// Проверка SHA-256. Если в релизе опубликован манифест (SHA256SUMS или
-  /// `<файл>.sha256`), хеш сверяется обязательно: манифест не скачался или
-  /// в нём нет нашего файла - установка отменяется. Если манифеста в
-  /// релизе нет совсем (старые и ручные релизы), обновление не блокируем.
+  /// Обязательная (fail-closed) проверка SHA-256: если манифест отсутствует,
+  /// не скачался или не содержит нашего файла - установка отменяется.
   static Future<void> _verifyDownloadedFile(File file, UpdateInfo info) async {
     final checksumUrl = info.checksumUrl;
     if (checksumUrl == null || checksumUrl.isEmpty) {
-      return;
+      throw UpdateInstallException(
+        UpdateInstallError.checksumMissing,
+        info.assetName,
+      );
     }
 
     final manifest = await _fetchManifest(checksumUrl);
@@ -243,13 +286,7 @@ class UpdateInstaller {
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 15);
     try {
-      final request = await client
-          .getUrl(Uri.parse(url))
-          .timeout(const Duration(seconds: 15));
-      request.headers.set(HttpHeaders.userAgentHeader, 'vysh-updater');
-      final response = await request.close().timeout(
-        const Duration(seconds: 30),
-      );
+      final response = await _getTrusted(client, url);
       if (response.statusCode != 200) {
         throw UpdateInstallException(
           UpdateInstallError.downloadFailed,
@@ -618,7 +655,9 @@ if (-not $writable -and -not $isAdmin) {
   ) -join ' '
   if ($NoErrorDialog) { $argLine += ' -NoErrorDialog' }
   try {
-    Start-Process -FilePath 'powershell.exe' -Verb RunAs -WorkingDirectory ([IO.Path]::GetTempPath()) -ArgumentList $argLine
+    $psExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    if (-not (Test-Path -LiteralPath $psExe)) { $psExe = 'powershell.exe' }
+    Start-Process -FilePath $psExe -Verb RunAs -WorkingDirectory ([IO.Path]::GetTempPath()) -ArgumentList $argLine
     exit 0
   } catch {
     Fail "elevation failed: $_"
@@ -890,12 +929,20 @@ try {
 
 Remove-Item -LiteralPath $backupDir -Recurse -Force -ErrorAction SilentlyContinue
 Log 'all installed files verified'
-$child = Start-Process -FilePath $ExePath -WorkingDirectory $TargetDir -PassThru
-Start-Sleep -Milliseconds 500
-$child.Refresh()
-if ($child.HasExited) { throw "New application exited immediately with code $($child.ExitCode)" }
-Log "relaunched $ExePath pid=$($child.Id)"
-Status 'complete' "$($child.Id)"
+$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if ($isAdmin) {
+  $explorer = Join-Path $env:SystemRoot 'explorer.exe'
+  Start-Process -FilePath $explorer -ArgumentList (Quote $ExePath)
+  Log "relaunched $ExePath via explorer (de-elevated)"
+  Status 'complete' '0'
+} else {
+  $child = Start-Process -FilePath $ExePath -WorkingDirectory $TargetDir -PassThru
+  Start-Sleep -Milliseconds 500
+  $child.Refresh()
+  if ($child.HasExited) { throw "New application exited immediately with code $($child.ExitCode)" }
+  Log "relaunched $ExePath pid=$($child.Id)"
+  Status 'complete' "$($child.Id)"
+}
 ReleaseUpdateMutex
 Start-Sleep -Seconds 2
 # Only remove the verified download and script after successful installation.
@@ -1257,12 +1304,14 @@ setsid "$DST/vysh" >/dev/null 2>&1 < /dev/null &
 
   /// setsid уводит процесс из нашей группы, чтобы exit(0) его не прихватил.
   static Future<void> _launchAfterExit(String body, List<String> args) async {
-    final script = File(
-      '${Directory.systemTemp.path}/vysh_update_'
-      '${DateTime.now().millisecondsSinceEpoch}.sh',
-    );
+    final scriptDir = await Directory.systemTemp.createTemp('vysh-upd-');
+    try {
+      await Process.run('chmod', ['700', scriptDir.path]);
+    } catch (_) {}
+    final script = File('${scriptDir.path}/apply.sh');
+    final logFile = '${scriptDir.path}/update.log';
     await script.writeAsString('$_waitForApp\n$body');
-    final shArgs = [script.path, '$pid', ...args];
+    final shArgs = [script.path, '$pid', logFile, ...args];
     try {
       await Process.start('setsid', [
         'sh',
@@ -1274,8 +1323,7 @@ setsid "$DST/vysh" >/dev/null 2>&1 < /dev/null &
   }
 
   static const _waitForApp = r'''
-APPPID="$1"; shift
-LOG="${TMPDIR:-/tmp}/vysh_update.log"
+APPPID="$1"; LOG="$2"; shift 2
 log() { printf '%s  %s\n' "$(date -Is 2>/dev/null)" "$1" >>"$LOG" 2>/dev/null; }
 i=0
 while [ "$i" -lt 120 ]; do
@@ -1301,7 +1349,6 @@ class MacOSDmgUpdate {
   static Future<void> mountDmg(String dmgPath) async {
     final result = await Process.run('hdiutil', [
       'attach',
-      '-noverify',
       '-noautoopen',
       dmgPath,
     ]);

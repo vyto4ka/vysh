@@ -53,7 +53,8 @@ class FileCopy {
         name == '.' ||
         name == '..' ||
         name.contains('/') ||
-        name.contains('\\')) {
+        name.contains('\\') ||
+        name.contains('\x00')) {
       throw const SftpFailure(SftpFailureCode.failed, {
         'detail': 'Invalid file name',
       });
@@ -128,7 +129,7 @@ class FileCopy {
           entry.path,
           file,
           cancel: cancel,
-          onProgress: progress,
+          onProgress: (n) => progress(_bytes + n),
         );
         _check();
         if (existing != null &&
@@ -163,6 +164,7 @@ class FileCopy {
             final original = destination;
             var n = 1;
             do {
+              _check();
               final dot = original.lastIndexOf('.');
               final slash = original.replaceAll('\\', '/').lastIndexOf('/');
               destination = !entry.isDir && dot > slash + 1
@@ -194,14 +196,18 @@ class FileCopy {
         copied++;
       }
     } finally {
-      await temp.delete(recursive: true);
+      try {
+        await temp.delete(recursive: true);
+      } catch (_) {}
     }
   }
 
   Future<bool> _equal(File a, File b) async {
-    final left = await a.open();
-    final right = await b.open();
+    RandomAccessFile? left;
+    RandomAccessFile? right;
     try {
+      left = await a.open();
+      right = await b.open();
       while (true) {
         _check();
         final x = await left.read(64 * 1024);
@@ -213,8 +219,12 @@ class FileCopy {
         if (x.isEmpty) return true;
       }
     } finally {
-      await left.close();
-      await right.close();
+      try {
+        await left?.close();
+      } catch (_) {}
+      try {
+        await right?.close();
+      } catch (_) {}
     }
   }
 }

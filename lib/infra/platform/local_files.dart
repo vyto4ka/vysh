@@ -335,9 +335,37 @@ class LocalFiles {
 
   /// Расширения, которые Windows по двойному клику запускает, а не открывает.
   static final windowsRunnable = RegExp(
-    r'\.(exe|com|bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|msi|msp|scr|pif|cpl|lnk|url|reg|jar|msc|scf|appref-ms|application)$',
+    r'\.(exe|com|bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|msi|msp|msu|scr|pif|cpl|lnk|url|reg|jar|msc|scf|appref-ms|application|chm|iso|img|vhd|vhdx|inf|jnlp|appx|msix|search-ms|library-ms|settingcontent-ms|diagcab|py|pyw)$',
     caseSensitive: false,
   );
+
+  /// Расширения, которые macOS открывает как исполняемые сценарии/пакеты.
+  static final macosRunnable = RegExp(
+    r'\.(command|tool|workflow|scpt|scptd|applescript|terminal|inetloc|pkg|mpkg|app|dmg|action|sh|zsh|bash|py)$',
+    caseSensitive: false,
+  );
+
+  /// Расширения, которые Linux (xdg-open) может выполнить вместо просмотра.
+  static final linuxRunnable = RegExp(
+    r'\.(desktop|sh|bash|zsh|appimage|run|bin|py|pl|rb)$',
+    caseSensitive: false,
+  );
+
+  /// Проверка, что URL использует безопасную схему http или https.
+  static bool isSafeHttpUrl(String raw) {
+    final uri = Uri.tryParse(raw.trim());
+    if (uri == null || !uri.hasScheme) return false;
+    final scheme = uri.scheme.toLowerCase();
+    return (scheme == 'https' || scheme == 'http') && uri.host.isNotEmpty;
+  }
+
+  static String _windowsPowerShell() {
+    final root = Platform.environment['SystemRoot'];
+    if (root != null && root.isNotEmpty) {
+      return '$root\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';
+    }
+    return 'powershell.exe';
+  }
 
   /// Открыть файл программой по умолчанию. Бросает исключение при ошибке.
   ///
@@ -346,8 +374,8 @@ class LocalFiles {
   /// через переменную окружения и не разбирает его как код.
   static Future<void> openWithSystem(String path) async {
     if (kIsWeb) return;
+    final url = isSafeHttpUrl(path);
     if (Platform.isWindows) {
-      final url = RegExp(r'^https?://', caseSensitive: false).hasMatch(path);
       // «Открыть» такой файл значит запустить его - скрипт с сервера
       // выполнился бы здесь. Показываем текст.
       if (!url && windowsRunnable.hasMatch(path)) {
@@ -359,7 +387,7 @@ class LocalFiles {
       // Файл - Invoke-Item -LiteralPath (без разбора `[`/`*` как шаблона),
       // ссылку - Start-Process.
       final r = await Process.run(
-        'powershell.exe',
+        _windowsPowerShell(),
         [
           '-NoProfile',
           '-NonInteractive',
@@ -384,16 +412,37 @@ class LocalFiles {
         });
       }
     } else if (Platform.isMacOS) {
-      await Process.start('open', [path], mode: ProcessStartMode.detached);
+      if (!url && macosRunnable.hasMatch(path)) {
+        await Process.start('open', [
+          '-t',
+          '--',
+          path,
+        ], mode: ProcessStartMode.detached);
+        return;
+      }
+      await Process.start('open', [
+        '--',
+        path,
+      ], mode: ProcessStartMode.detached);
     } else if (Platform.isLinux) {
+      if (!url && linuxRunnable.hasMatch(path)) {
+        throw const LocalFileFailure(LocalFileError.openFailed, {
+          'detail': 'Executable file type is blocked from system open',
+        });
+      }
       await Process.start('xdg-open', [path], mode: ProcessStartMode.detached);
     }
   }
 
-  /// Открыть ссылку https в браузере или системном приложении.
+  /// Открыть ссылку http(s) в браузере или системном приложении.
   /// На Android openWithSystem не работает (процессов нет) - ACTION_VIEW.
   static Future<void> openUrl(String url) async {
     if (kIsWeb) return;
+    if (!isSafeHttpUrl(url)) {
+      throw const LocalFileFailure(LocalFileError.openFailed, {
+        'detail': 'Unsupported URL scheme',
+      });
+    }
     if (Platform.isAndroid) {
       await _filesChannel.invokeMethod('openUrl', {'url': url});
       return;
@@ -413,10 +462,10 @@ class LocalFiles {
     if (kIsWeb) return;
     try {
       if (Platform.isWindows) {
-        final isDir = Directory(path).existsSync();
+        final isDir = await Directory(path).exists();
         await Process.start(
-          'explorer',
-          isDir ? [path] : ['/select,$path'],
+          'explorer.exe',
+          isDir ? [path] : ['/select,"$path"'],
           mode: ProcessStartMode.detached,
         );
       } else if (Platform.isAndroid) {
@@ -424,14 +473,14 @@ class LocalFiles {
         // Process.start на Android не работает.
         await _filesChannel.invokeMethod('revealPath', {'path': path});
       } else if (Platform.isMacOS) {
-        final isDir = Directory(path).existsSync();
+        final isDir = await Directory(path).exists();
         await Process.start(
           'open',
-          isDir ? [path] : ['-R', path],
+          isDir ? ['--', path] : ['-R', '--', path],
           mode: ProcessStartMode.detached,
         );
       } else if (Platform.isLinux) {
-        final target = Directory(path).existsSync()
+        final target = await Directory(path).exists()
             ? path
             : File(path).parent.path;
         await openWithSystem(target);

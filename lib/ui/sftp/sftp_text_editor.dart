@@ -93,14 +93,29 @@ class _SftpTextEditorDialogState extends State<_SftpTextEditorDialog> {
   )..addListener(_onChanged);
   final _scrollController = ScrollController();
   late String _savedText = widget.initialContent;
+  late String _lastText = widget.initialContent;
+  late int _lineCount = _countLines(widget.initialContent);
+  bool _dirty = false;
   bool _wordWrap = true;
   bool _saving = false;
   bool _everSaved = false;
 
-  bool get _dirty => _controller.text != _savedText;
+  static int _countLines(String text) =>
+      text.isEmpty ? 1 : '\n'.allMatches(text).length + 1;
 
   void _onChanged() {
-    if (mounted) setState(() {});
+    final text = _controller.text;
+    if (text == _lastText) return;
+    _lastText = text;
+    final nextLines = _countLines(text);
+    final nextDirty = text != _savedText;
+    if (nextLines == _lineCount && nextDirty == _dirty) return;
+    if (mounted) {
+      setState(() {
+        _lineCount = nextLines;
+        _dirty = nextDirty;
+      });
+    }
   }
 
   @override
@@ -120,6 +135,7 @@ class _SftpTextEditorDialogState extends State<_SftpTextEditorDialog> {
       if (!mounted) return;
       setState(() {
         _savedText = textToSave;
+        _dirty = _controller.text != _savedText;
         _saving = false;
         _everSaved = true;
       });
@@ -175,8 +191,7 @@ class _SftpTextEditorDialogState extends State<_SftpTextEditorDialog> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final s = widget.strings;
-    final text = _controller.text;
-    final lines = text.isEmpty ? 1 : '\n'.allMatches(text).length + 1;
+    final lines = _lineCount;
 
     final editorField = TextField(
       controller: _controller,
@@ -287,8 +302,8 @@ class _SftpTextEditorDialogState extends State<_SftpTextEditorDialog> {
               children: [
                 Text(
                   s.isRu
-                      ? 'Строк: $lines · Символов: ${text.length}'
-                      : 'Lines: $lines · Chars: ${text.length}',
+                      ? 'Строк: $lines · Символов: ${_lastText.length}'
+                      : 'Lines: $lines · Chars: ${_lastText.length}',
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),

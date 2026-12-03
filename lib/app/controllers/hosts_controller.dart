@@ -151,6 +151,13 @@ final reachabilityProvider = FutureProvider.autoDispose
   if (!ref.watch(settingsProvider.select((s) => s.effectivePingHosts))) {
     return (ms: null, error: null);
   }
+  var cancelled = false;
+  ConnectionTask<Socket>? activeTask;
+  ref.onDispose(() {
+    cancelled = true;
+    activeTask?.cancel();
+  });
+
   final host = target.$1.trim();
   final port = target.$2;
 
@@ -161,27 +168,41 @@ final reachabilityProvider = FutureProvider.autoDispose
   } catch (e) {
     return (ms: null, error: 'DNS: ${_reason(e)}');
   }
+  if (cancelled) return (ms: null, error: null);
 
   await _probeSlots.acquire();
   try {
+    if (cancelled) return (ms: null, error: null);
     String? error;
     // Вторая попытка - на случай потерянного пакета или лимита новых
     // подключений на сервере (ufw limit, fail2ban).
-    for (var attempt = 0; attempt < 2; attempt++) {
-      if (attempt > 0) await Future<void>.delayed(const Duration(milliseconds: 700));
+    for (var attempt = 0; attempt < 2 && !cancelled; attempt++) {
+      if (attempt > 0) {
+        await Future<void>.delayed(const Duration(milliseconds: 700));
+        if (cancelled) return (ms: null, error: null);
+      }
       for (final addr in addrs.take(maxAddressAttempts)) {
+        if (cancelled) return (ms: null, error: null);
         final sw = Stopwatch()..start();
         try {
-          final socket =
-              await Socket.connect(addr, port, timeout: const Duration(seconds: 4));
+          final task = await Socket.startConnect(addr, port);
+          activeTask = task;
+          if (cancelled) {
+            task.cancel();
+            return (ms: null, error: null);
+          }
+          final socket = await task.socket.timeout(const Duration(seconds: 4));
           socket.destroy();
           return (ms: sw.elapsedMilliseconds, error: null);
         } catch (e) {
+          activeTask?.cancel();
           error = '${addr.address}: ${_reason(e)}';
+        } finally {
+          activeTask = null;
         }
       }
     }
-    return (ms: null, error: error);
+    return (ms: null, error: cancelled ? null : error);
   } finally {
     _probeSlots.release();
   }

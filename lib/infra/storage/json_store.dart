@@ -62,7 +62,15 @@ class JsonStore implements DocumentStore {
       if (keepCorrupt && _preserved.add(f.path)) {
         try {
           final stamp = DateTime.now().millisecondsSinceEpoch;
-          f.copySync('${f.path}.corrupt-$stamp');
+          final corruptPath = '${f.path}.corrupt-$stamp';
+          f.copySync(corruptPath);
+          if (Platform.isLinux || Platform.isMacOS) {
+            unawaited(
+              Process.run('chmod', ['600', corruptPath]).catchError(
+                (_) => ProcessResult(0, 0, '', ''),
+              ),
+            );
+          }
         } catch (_) {}
         debugPrint('vysh: $fileName повреждён: $e');
       }
@@ -94,13 +102,22 @@ class JsonStore implements DocumentStore {
     return result.future;
   }
 
+  Future<void> _chmod600(String path) async {
+    if (!Platform.isLinux && !Platform.isMacOS) return;
+    try {
+      await Process.run('chmod', ['600', path]);
+    } catch (_) {}
+  }
+
   Future<void> _replace(String text) async {
     final tmp = _tmp;
     await tmp.parent.create(recursive: true);
     await tmp.writeAsString(text, flush: true);
+    await _chmod600(tmp.path);
     if (await file.exists()) {
       try {
         await file.copy(_bak.path);
+        await _chmod600(_bak.path);
       } catch (_) {
         // Копия - страховка, без неё запись всё равно делаем.
       }

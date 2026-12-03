@@ -201,9 +201,14 @@ class MainActivity : FlutterActivity() {
                 "openUrl" -> {
                     try {
                         // Браузер/системное приложение для ссылки (страница
-                        // релиза при обновлении). Процессов на Android нет,
-                        // openWithSystem до этого URL не открывал.
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(call.argument<String>("url") ?: ""))
+                        // релиза при обновлении). Разрешаем только http(s).
+                        val parsed = Uri.parse(call.argument<String>("url") ?: "")
+                        val scheme = parsed.scheme?.lowercase()
+                        if ((scheme != "https" && scheme != "http") || parsed.host.isNullOrEmpty()) {
+                            result.error("OPEN_URL_ERROR", "Unsupported URL scheme", null)
+                            return@setMethodCallHandler
+                        }
+                        val intent = Intent(Intent.ACTION_VIEW, parsed)
                         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         startActivity(intent)
                         result.success(true)

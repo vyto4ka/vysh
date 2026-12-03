@@ -18,11 +18,13 @@ class AppPaths {
   AppPaths._();
 
   static Directory? _configDir;
+  static Directory? _fallbackDir;
 
   static Directory get configDir {
     if (kIsWeb) return Directory('/vysh');
     try {
-      return _configDir ?? Directory(_join(Directory.systemTemp.path, 'vysh'));
+      return _configDir ??
+          (_fallbackDir ??= Directory.systemTemp.createTempSync('vysh-'));
     } catch (_) {
       return Directory('/vysh');
     }
@@ -39,6 +41,11 @@ class AppPaths {
       path = await _resolve();
       final dir = Directory(path);
       await dir.create(recursive: true);
+      if (Platform.isLinux || Platform.isMacOS) {
+        try {
+          await Process.run('chmod', ['700', dir.path]);
+        } catch (_) {}
+      }
       _configDir = dir;
     } catch (e) {
       initError = (path: path ?? '?', error: '$e');

@@ -174,6 +174,7 @@ class TransferQueue extends Notifier<List<Transfer>> {
   }
 
   void _pump() {
+    if (!ref.mounted) return;
     var running = state.where((t) => t.status == TransferStatus.running).length;
     for (final t in state) {
       if (running >= maxParallel) break;

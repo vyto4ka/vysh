@@ -145,9 +145,10 @@ class _AppShellState extends ConsumerState<AppShell> {
           switch (entry.value) {
             case AppCommand.newTab:
               _goHome(0);
-              WidgetsBinding.instance.addPostFrameCallback(
-                (_) => ref.read(hostSearchFocusProvider).requestFocus(),
-              );
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (!mounted) return;
+                ref.read(hostSearchFocusProvider).requestFocus();
+              });
             case AppCommand.closeTab:
               if (id != null) ctrl.close(id);
             case AppCommand.nextTab:

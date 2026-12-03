@@ -224,6 +224,7 @@ class SftpActions {
     File local, {
     String? publishTo,
     FutureOr<void> Function()? onDone,
+    void Function(Object error)? onError,
     void Function()? onSettled,
   }) {
     // Качаем во временный `.part` рядом: под окончательным именем файл
@@ -246,7 +247,8 @@ class SftpActions {
           );
           if (cancel.isCancelled) throw const TransferCancelled();
           await part.rename(local.path);
-        } catch (_) {
+        } catch (err) {
+          onError?.call(err);
           // Недокачанный файл не оставляем.
           try {
             if (await part.exists()) await part.delete();
@@ -329,14 +331,18 @@ class SftpActions {
   ) {
     final done = Completer<void>();
     var ok = false;
+    Object? failure;
     final id = _enqueueDownload(
       sftp,
       e,
       local,
       onDone: () => ok = true,
+      onError: (err) => failure = err,
       onSettled: () {
         if (done.isCompleted) return;
-        ok ? done.complete() : done.completeError(const TransferCancelled());
+        ok
+            ? done.complete()
+            : done.completeError(failure ?? const TransferCancelled());
       },
     );
     drag._ids.add(id);
@@ -449,8 +455,13 @@ class _LocalEdit implements LocalEditHandle {
     // и затереть на сервере новую. Сохранения за время загрузки догонит
     // повторная проверка по её окончании.
     if (_uploading) return;
-    if (!await local.exists()) return;
-    final m = await local.lastModified();
+    final DateTime m;
+    try {
+      if (!await local.exists()) return;
+      m = await local.lastModified();
+    } on FileSystemException {
+      return;
+    }
     if (!m.isAfter(_lastModified)) return;
     _lastModified = m;
     _uploading = true;
@@ -669,11 +680,25 @@ Future<void> pasteSftpClipboard({
   void Function()? onSettled,
   void Function(int copied, int skipped)? onCompleted,
 }) async {
+  void checkEntryName(String name) {
+    if (name.isEmpty ||
+        name == '.' ||
+        name == '..' ||
+        name.contains('/') ||
+        name.contains('\\') ||
+        name.contains('\x00')) {
+      throw const SftpFailure(SftpFailureCode.failed, {
+        'detail': 'Invalid file name',
+      });
+    }
+  }
+
   final sameFs = clip.sourceIdentity == targetIdentity;
   if (clip.cut && sameFs) {
     // Быстрое атомарное перемещение на одной и той же ФС (кроме вставки в ту же папку).
     var allMovedFast = true;
     for (final e in clip.entries) {
+      checkEntryName(e.name);
       final dest = joinPath(targetDir, e.name);
       if (dest == e.path) continue;
       if (e.isDir &&
@@ -696,6 +721,7 @@ Future<void> pasteSftpClipboard({
     if (allMovedFast) {
       var moved = 0;
       for (final e in clip.entries) {
+        checkEntryName(e.name);
         final dest = joinPath(targetDir, e.name);
         if (dest == e.path) continue;
         if (e.isDir &&
@@ -732,7 +758,7 @@ Future<void> pasteSftpClipboard({
         resolve: resolveConflict,
       );
       for (final entry in clip.entries) {
-        final dest = joinPath(targetDir, entry.name);
+        final dest = copier.child(targetDir, entry.name);
         if (sameFs && dest == entry.path && !clip.cut) {
           // Дублирование файла/папки в той же директории («имя (2)»).
           final copy = FileCopy(

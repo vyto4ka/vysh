@@ -43,6 +43,7 @@ class _WindowLease {
   final ids = <String>[];
   final mirrors = <String, TerminalMirrorEncoder>{};
   final listeners = <String, void Function()>{};
+  final unsub = <String, void Function()>{};
   final logLengths = <String, int>{};
   final resizeSeqs = <String, int>{};
   final dirty = <String>{};
@@ -151,6 +152,15 @@ class DetachedWindows extends Notifier<Map<String, String>>
       for (final lease in _leases.values) {
         lease.closed = true;
         lease.pushTimer?.cancel();
+        for (final fn in lease.unsub.values) {
+          fn();
+        }
+        lease.unsub.clear();
+        lease.listeners.clear();
+        final window = lease.window;
+        if (window != null) {
+          unawaited(window.close().catchError((Object _) {}));
+        }
       }
       for (final job in _jobs.values) {
         job.cancel.cancel();
@@ -203,6 +213,12 @@ class DetachedWindows extends Notifier<Map<String, String>>
     }
 
     lease.listeners[id] = changed;
+    lease.unsub[id] = () {
+      if (!session.isDisposed) {
+        session.terminal.removeListener(changed);
+        session.currentDirectory.removeListener(changed);
+      }
+    };
     session.terminal.addListener(changed);
     session.currentDirectory.addListener(changed);
     lease.dirty.add(id);
@@ -219,6 +235,7 @@ class DetachedWindows extends Notifier<Map<String, String>>
   void _release(_WindowLease lease, String id) {
     final session = ref.read(tabsProvider.notifier).sessionOf(id);
     final listener = lease.listeners.remove(id);
+    lease.unsub.remove(id);
     if (listener != null && session != null && !session.isDisposed) {
       session.terminal.removeListener(listener);
       session.currentDirectory.removeListener(listener);
@@ -340,8 +357,12 @@ class DetachedWindows extends Notifier<Map<String, String>>
               ),
             );
       if (!ref.mounted || session.isDisposed) {
-        unawaited(window.invokeMethod('close').catchError((Object _) => null));
-        unawaited(window.close());
+        unawaited(
+          window
+              .invokeMethod('close')
+              .catchError((Object _) => null)
+              .whenComplete(() => window.close()),
+        );
         if (ref.mounted) _leases.remove(lease.key);
         return;
       }
@@ -368,6 +389,7 @@ class DetachedWindows extends Notifier<Map<String, String>>
       }
       _schedulePush(lease);
     } catch (_) {
+      if (!ref.mounted) rethrow;
       _release(lease, id);
       _park(lease);
       if (previous != null && previous.ids.contains(id)) {

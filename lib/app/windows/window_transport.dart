@@ -121,12 +121,17 @@ class BinarySocketPeer {
         final kind = header.getUint8(4);
         final id = header.getUint32(5, Endian.big);
         final dynamic message;
-        if (length == 0) {
-          message = null;
-        } else {
-          final aligned = Uint8List(length)
-            ..setRange(0, length, bytes, offset + _headerBytes);
-          message = _codec.decodeMessage(ByteData.sublistView(aligned));
+        try {
+          if (length == 0) {
+            message = null;
+          } else {
+            final aligned = Uint8List(length)
+              ..setRange(0, length, bytes, offset + _headerBytes);
+            message = _codec.decodeMessage(ByteData.sublistView(aligned));
+          }
+        } catch (_) {
+          _finish();
+          return;
         }
         offset += total;
         _handleFrame(kind, id, message);
@@ -276,9 +281,14 @@ class ProcessSessionWindow implements SessionWindowController {
         return;
       }
       var authed = false;
-      window._peer = BinarySocketPeer(
+      late final BinarySocketPeer candidate;
+      candidate = BinarySocketPeer(
         socket,
-        onClosed: () => unawaited(handleExit()),
+        onClosed: () {
+          if (identical(window._peer, candidate)) {
+            unawaited(handleExit());
+          }
+        },
         onRequest: (method, rawArgs) async {
           final args = rawArgs is Map
               ? Map<String, dynamic>.from(rawArgs)
@@ -288,7 +298,12 @@ class ProcessSessionWindow implements SessionWindowController {
               socket.destroy();
               throw PlatformException(code: 'stale_window');
             }
+            if (window._peer != null) {
+              socket.destroy();
+              throw PlatformException(code: 'stale_window');
+            }
             authed = true;
+            window._peer = candidate;
           }
           if (method == '_bootstrap') {
             return arguments['initial'];

@@ -1024,6 +1024,10 @@ String _decodeMxtPath(String raw) {
   } else if (s == '_ProfileDir_') {
     s = '~';
   }
+  // Отбрасываем сетевые UNC-пути (\\server\share или //server/share), чтобы
+  // импорт чужого .mxtsessions не инициировал исходящие SMB-подключения.
+  final trimmed = s.trimLeft();
+  if (trimmed.startsWith(r'\\') || trimmed.startsWith('//')) return '';
   return s;
 }
 

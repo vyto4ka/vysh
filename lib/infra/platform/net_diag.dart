@@ -135,6 +135,10 @@ class NetDiag {
           ? await Process.start('cmd', ['/c', 'chcp 65001 >nul & ${cmd.join(' ')}'])
           : await Process.start(cmd.first, cmd.sublist(1), environment: {'LC_ALL': 'C'});
       _process = p;
+      if (_stopped) {
+        stop();
+        return;
+      }
       final lines = p.stdout
           .transform(const Utf8Decoder(allowMalformed: true))
           .transform(const LineSplitter())

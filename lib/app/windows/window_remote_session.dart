@@ -110,6 +110,7 @@ class WindowRemoteSession extends TerminalSession {
   String? get serverVersion => _version;
 
   void apply(Map data) {
+    if (isDisposed) return;
     final t = terminal as WindowTerminal;
     if (data['frame'] case final Map frame) {
       final frameSeq = (frame['resizeSeq'] as int?) ?? 0;
