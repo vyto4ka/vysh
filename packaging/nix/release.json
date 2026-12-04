@@ -1,6 +1,6 @@
 {
-  "version": "0.8.1",
-  "tag": "v0.8.1",
-  "url": "https://github.com/vyto4ka/vysh/releases/download/v0.8.1/vysh-v0.8.1-linux-x64.tar.gz",
-  "hash": "sha256-68S/MtCOqMDs9ajKRwkaKwtassYE1LUb5MBan+gjPsY="
+  "version": "0.8.2",
+  "tag": "v0.8.2",
+  "url": "https://github.com/vyto4ka/vysh/releases/download/v0.8.2/vysh-v0.8.2-linux-x64.tar.gz",
+  "hash": "sha256-mqpy1QO+uPAls2b7VAIuX8Ep2BVr89dbL6lK3bNapDs="
 }
