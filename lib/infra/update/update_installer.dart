@@ -525,7 +525,8 @@ param(
   [Parameter(Mandatory = $true)][string]$LogFile,
   [int]$GracefulWaitMs = 5000,
   [int]$CopyRetries = 10,
-  [switch]$NoErrorDialog
+  [switch]$NoErrorDialog,
+  [switch]$Elevated
 )
 
 $ErrorActionPreference = 'Stop'
@@ -533,6 +534,8 @@ $log = $LogFile
 $script:mutex = $null
 $script:mutexHeld = $false
 try { Set-Location -LiteralPath ([IO.Path]::GetTempPath()) } catch {}
+
+function Quote([string]$s) { '"' + ($s -replace '(\\+)$', '$1$1') + '"' }
 
 function Log($m) {
   try { "$(Get-Date -Format o)  $m" | Out-File -FilePath $log -Append -Encoding utf8 } catch {}
@@ -637,7 +640,6 @@ if (-not $writable -and -not $isAdmin) {
   # PowerShell 5.1 склеивает массив -ArgumentList через пробел без кавычек:
   # путь "C:\Program Files\vysh" развалился бы на части. Собираем строку
   # сами; хвостовые \ удваиваются, чтобы не экранировать закрывающую кавычку.
-  function Quote([string]$s) { '"' + ($s -replace '(\\+)$', '$1$1') + '"' }
   $argLine = @(
     '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden',
     '-File', (Quote $PSCommandPath),
@@ -651,7 +653,8 @@ if (-not $writable -and -not $isAdmin) {
     '-CancelFile', (Quote $CancelFile),
     '-LogFile', (Quote $LogFile),
     '-GracefulWaitMs', $GracefulWaitMs,
-    '-CopyRetries', $CopyRetries
+    '-CopyRetries', $CopyRetries,
+    '-Elevated'
   ) -join ' '
   if ($NoErrorDialog) { $argLine += ' -NoErrorDialog' }
   try {
@@ -929,8 +932,8 @@ try {
 
 Remove-Item -LiteralPath $backupDir -Recurse -Force -ErrorAction SilentlyContinue
 Log 'all installed files verified'
-$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-if ($isAdmin) {
+$hasShell = $null -ne (Get-Process -Name explorer -ErrorAction SilentlyContinue)
+if ($Elevated -and $hasShell) {
   $explorer = Join-Path $env:SystemRoot 'explorer.exe'
   Start-Process -FilePath $explorer -ArgumentList (Quote $ExePath)
   Log "relaunched $ExePath via explorer (de-elevated)"
