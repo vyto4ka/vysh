@@ -1,7 +1,7 @@
 name: vysh
 description: "Минималистичный и красивый SSH-менеджер подключений для Windows, Linux, macOS и Android."
 publish_to: 'none'
-version: 0.8.2+89
+version: 0.8.3+90
 
 environment:
   sdk: ^3.8.0
