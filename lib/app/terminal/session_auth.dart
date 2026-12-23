@@ -65,6 +65,7 @@ class SessionAuthenticator {
     }
 
     Future<String?> providePassword(bool retry) async {
+      if (cancelled) return null;
       if (password != null) return password;
       final answer = await prompts.askPassword(host, retry: retry);
       if (answer == null) {
@@ -78,6 +79,13 @@ class SessionAuthenticator {
 
     for (var attempt = 0; attempt < 3; attempt++) {
       final retry = attempt > 0;
+      var passwordTried = false;
+      Future<String?> requestPassword() async {
+        final p = await providePassword(retry);
+        if (p != null) passwordTried = true;
+        return p;
+      }
+
       try {
         final transport = await connector.connect(
           SshConnectRequest(
@@ -88,9 +96,10 @@ class SessionAuthenticator {
             keepAliveInterval: keepAlive,
             cancelled: abort,
             password: host.auth == AuthMethod.password
-                ? () => providePassword(retry)
+                ? requestPassword
                 : null,
             interactive: (name, instruction, list) async {
+              if (cancelled) return null;
               // Обычный «Password:» через keyboard-interactive - отвечаем паролем.
               // Одноразовые коды и прочие вопросы сервера показываем как есть:
               // пароль туда отправлять нельзя.
@@ -98,7 +107,7 @@ class SessionAuthenticator {
                   list.length == 1 &&
                   !list.first.echo &&
                   isPasswordPrompt(list.first.text)) {
-                final p = await providePassword(retry);
+                final p = await requestPassword();
                 return p == null ? null : [p];
               }
               final answers = await prompts.askInteractive(
@@ -130,7 +139,8 @@ class SessionAuthenticator {
           throw const SshFailure(SshError.cancelled);
         }
         switch (e.kind) {
-          case SshFailureKind.auth when host.auth == AuthMethod.password:
+          case SshFailureKind.auth
+              when host.auth == AuthMethod.password && passwordTried:
             if (passwordFromStore) {
               passwordFromStore = false;
               await _deleteSecret(passwordKey(host.id));

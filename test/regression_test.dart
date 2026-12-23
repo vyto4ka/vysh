@@ -448,6 +448,131 @@ void main() {
       session.dispose();
     }
   });
+
+  group('вход без пароля и ретраи', () {
+    test('метод none проходит без запроса пароля', () async {
+      final secrets = _MapSecrets();
+      final prompts = _PasswordPrompts();
+      final transport = _Transport()..pendingShell.complete(_Shell());
+      final session = TerminalSession(
+        host: host,
+        connector: _Connector((_) async => transport),
+        prompts: prompts,
+        secrets: secrets,
+        knownHosts: KnownHosts(_MemoryStore()),
+        onStatus: (_) {},
+      );
+      try {
+        await session.connect();
+        expect(session.status, SessionStatus.ready);
+        expect(prompts.passwordCalls, 0);
+        expect(secrets.values, isEmpty);
+      } finally {
+        session.dispose();
+      }
+    });
+
+    test('пустой пароль отправляется и сохраняется', () async {
+      final secrets = _MapSecrets();
+      final prompts = _PasswordPrompts(answer: (value: '', remember: true));
+      final received = <String?>[];
+      final session = TerminalSession(
+        host: host,
+        connector: _Connector((r) async {
+          received.add(await r.password!());
+          return _Transport()..pendingShell.complete(_Shell());
+        }),
+        prompts: prompts,
+        secrets: secrets,
+        knownHosts: KnownHosts(_MemoryStore()),
+        onStatus: (_) {},
+      );
+      try {
+        await session.connect();
+        expect(session.status, SessionStatus.ready);
+        expect(received, ['']);
+        expect(prompts.passwordCalls, 1);
+        expect(secrets.values[passwordKey(host.id)], '');
+      } finally {
+        session.dispose();
+      }
+    });
+
+    test('отказ без запроса пароля не повторяется и не стирает секрет', () async {
+      final secrets = _MapSecrets()..values[passwordKey(host.id)] = 'saved';
+      final prompts = _PasswordPrompts();
+      var attempts = 0;
+      final session = TerminalSession(
+        host: host,
+        connector: _Connector((_) async {
+          attempts++;
+          throw const SshFailure(SshError.authRejected);
+        }),
+        prompts: prompts,
+        secrets: secrets,
+        knownHosts: KnownHosts(_MemoryStore()),
+        onStatus: (_) {},
+      );
+      try {
+        await session.connect();
+        expect(attempts, 1);
+        expect(session.lastFailure?.error, SshError.authRejected);
+        expect(secrets.values[passwordKey(host.id)], 'saved');
+      } finally {
+        session.dispose();
+      }
+    });
+
+    test('отмена диалога пароля не открывает повторный диалог в keyboard-interactive', () async {
+      final secrets = _MapSecrets();
+      final prompts = _PasswordPrompts(answer: null);
+      final session = TerminalSession(
+        host: host,
+        connector: _Connector((r) async {
+          expect(await r.password!(), isNull);
+          expect(
+            await r.interactive!('', '', [(text: 'Password:', echo: false)]),
+            isNull,
+          );
+          throw const SshFailure(SshError.authRejected);
+        }),
+        prompts: prompts,
+        secrets: secrets,
+        knownHosts: KnownHosts(_MemoryStore()),
+        onStatus: (_) {},
+      );
+      try {
+        await session.connect();
+        expect(prompts.passwordCalls, 1);
+        expect(prompts.interactiveCalls, 0);
+        expect(session.lastFailure?.error, SshError.cancelled);
+      } finally {
+        session.dispose();
+      }
+    });
+  });
+}
+
+class _MapSecrets implements SecretStore {
+  final values = <String, String>{};
+  @override
+  Future<String?> read(String key) async => values[key];
+  @override
+  Future<void> write(String key, String value) async => values[key] = value;
+  @override
+  Future<void> delete(String key) async => values.remove(key);
+}
+
+class _PasswordPrompts extends _Prompts {
+  _PasswordPrompts({this.answer});
+  final SecretAnswer? answer;
+  int passwordCalls = 0;
+  @override
+  Future<SecretAnswer?> askPassword(Host host,
+      {bool retry = false, bool canRemember = true}) async {
+    passwordCalls++;
+    return answer;
+  }
 }
 
 class _LocalShell implements TerminalShell {

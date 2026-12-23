@@ -137,6 +137,15 @@ class DartSsh2Connector implements SshConnector {
       socket,
       username: r.username,
       identities: identities.isEmpty ? null : identities,
+      // Сначала пробуем none (как OpenSSH): сервер без аутентификации пустит
+      // сразу без диалога пароля, а обычный вернёт допустимые методы до
+      // запроса учётных данных у пользователя.
+      preferredAuthMethods: const [
+        SSHAuthMethod.none,
+        SSHAuthMethod.publicKey,
+        SSHAuthMethod.password,
+        SSHAuthMethod.keyboardInteractive,
+      ],
       onPasswordRequest: r.password == null
           ? null
           : () {
