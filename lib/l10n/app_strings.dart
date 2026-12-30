@@ -167,23 +167,24 @@ class AppStrings {
 
   // Настройки
   String get quietModeTitle =>
-      isRu ? 'Фоновые сетевые функции' : 'Background network features';
+      isRu ? 'Фоновая сеть' : 'Background network';
   String get quietModeDesc => isRu
-      ? 'По умолчанию vysh работает в тихом автономном режиме без фоновой сетевой активности. Включите, чтобы разрешить проверку обновлений на GitHub и автоматический пинг хостов.'
-      : 'By default, vysh runs in quiet autonomous mode without background network activity. Enable to allow GitHub update checks and automatic host reachability pings.';
-  String get pingDisabledByQuietMode =>
-      isRu ? 'Отключено в тихом режиме' : 'Disabled in quiet mode';
+      ? 'Проверка обновлений на GitHub и пинг хостов'
+      : 'GitHub update checks and host ping';
+  String get pingDisabledByQuietMode => isRu
+      ? 'Включите «Фоновую сеть» выше'
+      : 'Enable "Background network" above';
   String get appearanceSection => isRu ? 'Внешний вид' : 'Appearance';
   String get themeTitle => isRu ? 'Тема' : 'Theme';
   String get themeSystem => isRu ? 'Системная' : 'System';
   String get themeLight => isRu ? 'Светлая' : 'Light';
   String get themeDark => isRu ? 'Тёмная' : 'Dark';
   String get colorSourceTitle => isRu ? 'Цвета' : 'Colors';
-  String get colorSourcePreset => isRu ? 'Свои' : 'Custom';
-  String get colorSourceSystem => isRu ? 'Системный акцент' : 'System accent';
-  String get colorSourceSystemWin => isRu ? 'Акцент Windows' : 'Windows accent';
-  String get colorSourceSystemSys => isRu ? 'Акцент системы' : 'System accent';
-  String get colorSourceDots => isRu ? 'Из дотов' : 'From dots';
+  String get colorSourcePreset => isRu ? 'Палитра' : 'Palette';
+  String get colorSourceSystem => isRu ? 'Система' : 'System';
+  String get colorSourceSystemWin => 'Windows';
+  String get colorSourceSystemSys => isRu ? 'Система' : 'System';
+  String get colorSourceDots => isRu ? 'Из дотов' : 'Dotfiles';
 
   /// Название источника цветов ([ExternalColors.source]).
   String colorSourceName(String source) => switch (source) {
@@ -192,25 +193,24 @@ class AppStrings {
         'colors-file' => isRu ? 'Файл цветов' : 'Colors file',
         _ => source,
       };
-  String get compactUi => isRu ? 'Компактный интерфейс' : 'Compact interface';
-  String get titleBarTitle => isRu ? 'Заголовок окна' : 'Window title bar';
-  String get titleBarCustom => isRu ? 'Свой с вкладками' : 'Custom with tabs';
+  String get compactUi => isRu ? 'Компактный интерфейс' : 'Compact UI';
+  String get titleBarTitle => isRu ? 'Заголовок окна' : 'Title bar';
+  String get titleBarCustom => isRu ? 'С вкладками' : 'With tabs';
   String get titleBarSystem => isRu ? 'Системный' : 'System';
   String get windowSection => isRu ? 'Окно' : 'Window';
   String get hostsSection => isRu ? 'Хосты' : 'Hosts';
   String get pingHostsTitle =>
-      isRu ? 'Проверять доступность хостов' : 'Check host reachability';
+      isRu ? 'Проверять доступность' : 'Check reachability';
   String get pingHostsDesc => isRu
       ? 'На главной - пинг порта SSH раз в 30 секунд. Выключите, чтобы не нагружать удалённые серверы.'
       : 'Pings the SSH port every 30 seconds on the home screen. Turn off to avoid frequent network queries.';
-  String get keepAliveGlobalTitle =>
-      isRu ? 'SSH KeepAlive (поддержание связи)' : 'SSH KeepAlive (heartbeat)';
+  String get keepAliveGlobalTitle => 'SSH KeepAlive';
   String get keepAliveRecom =>
       isRu ? '60 сек (1 мин) - рекомендовано' : '60 sec (1 min) - recommended';
   String get terminalSection => isRu ? 'Терминал' : 'Terminal';
   String get fontSizeTitle => isRu ? 'Размер шрифта' : 'Font size';
   String get rememberTerminalFontSizeTitle =>
-      isRu ? 'Запоминать размер шрифта' : 'Remember terminal font size';
+      isRu ? 'Запоминать размер шрифта' : 'Remember font size';
   String get rememberTerminalFontSizeDesc => isRu
       ? 'Сохранять размер между запусками приложения'
       : 'Keep the terminal font size between app launches';
@@ -219,8 +219,8 @@ class AppStrings {
   String get fontNotFound => isRu ? 'не найден' : 'not found';
   String get addFont => isRu ? 'Добавить шрифт…' : 'Add font…';
   String get removeFont => isRu ? 'Удалить шрифт' : 'Remove font';
-  String get nerdFontsLink => isRu ? 'Где взять Nerd Font' : 'Get a Nerd Font';
-  String get lineHeightTitle => isRu ? 'Межстрочный интервал' : 'Line spacing';
+  String get nerdFontsLink => 'Nerd Fonts';
+  String get lineHeightTitle => isRu ? 'Высота строки' : 'Line height';
   String fontAdded(String family) => isRu ? 'Добавлен шрифт $family' : 'Font $family added';
   String fontNotMonospace(String family) => isRu
       ? '$family не моноширинный: символы будут разной ширины'
@@ -245,16 +245,13 @@ class AppStrings {
         ? (mac ? 'Как в терминалах. Вставка - ⌘V' : 'Как в терминалах Linux. Вставка - Ctrl+Shift+V')
         : (mac ? 'Terminal style. Paste with ⌘V' : 'Linux terminal style. Paste with Ctrl+Shift+V');
   }
-  String get accessoryBarTitle => isRu
-      ? 'Панель горячих клавиш (Esc, Tab, Ctrl, стрелки)'
-      : 'Terminal accessory bar (Esc, Tab, Ctrl, arrows)';
-  String get accessoryBarDesc => isRu
-      ? 'Однострочная панель keyboard над клавиатурой на смартфонах.'
-      : 'Single-row keyboard style toolbar above the mobile keyboard.';
-  String get languageTitle => isRu ? 'Язык интерфейса' : 'Interface language';
-  String get languageAuto => isRu ? 'Как в системе' : 'System';
-  String get languageRu => isRu ? 'Русский (Russian)' : 'Russian (Русский)';
-  String get languageEn => isRu ? 'English (Английский)' : 'English';
+  String get accessoryBarTitle => isRu ? 'Панель клавиш' : 'Extra keys bar';
+  String get accessoryBarDesc =>
+      isRu ? 'Esc, Tab, Ctrl и стрелки' : 'Esc, Tab, Ctrl, arrows';
+  String get languageTitle => isRu ? 'Язык' : 'Language';
+  String get languageAuto => isRu ? 'Системный' : 'System';
+  String get languageRu => 'Русский';
+  String get languageEn => 'English';
   String get rightClickMobileTitle =>
       isRu ? 'Тап двумя пальцами' : 'Two-finger tap';
   String get rightClickDesktopTitle => isRu
@@ -287,43 +284,44 @@ class AppStrings {
   String get confirmMultilinePasteTitle => isRu ? 'Предупреждать при многострочной вставке' : 'Confirm multiline paste';
   String get confirmMultilinePasteDesc => isRu ? 'Защита от случайного выполнения команд' : 'Protection from accidental command execution';
   String get aboutApp => isRu ? 'О программе' : 'About';
-  String get thirdPartyLicenses => isRu ? 'Лицензии компонентов' : 'Third-party licenses';
+  String get thirdPartyLicenses => isRu ? 'Лицензии' : 'Licenses';
 
   // Резервная копия (Настройки → Данные)
   String get backupSectionTitle => isRu ? 'Резервная копия' : 'Backup';
   String get backupSectionHint => isRu
-      ? 'Хосты, настройки и сохранённые пароли в одном файле. С паролем файл шифруется (AES-256-GCM), без - остаётся читаемым JSON'
-      : 'Hosts, settings and saved passwords in a single file. With a password the file is encrypted (AES-256-GCM); without one it stays readable JSON';
-  String get backupCreate => isRu ? 'Создать резервную копию' : 'Create backup';
-  String get backupRestore => isRu ? 'Восстановить из копии' : 'Restore from backup';
+      ? 'Хосты и настройки. Пароли сохраняются только с шифрованием'
+      : 'Hosts and settings. Passwords are included only when encrypted';
+  String get backupCreate => isRu ? 'Создать копию' : 'Create backup';
+  String get backupRestore => isRu ? 'Восстановить' : 'Restore';
   String get backupPasswordTitle => isRu ? 'Пароль копии' : 'Backup password';
   String get backupPasswordField => isRu ? 'Пароль' : 'Password';
   String get backupPasswordRepeat => isRu ? 'Повторите пароль' : 'Repeat password';
   String get backupPasswordHint => isRu
-      ? 'Пустой пароль - файл без шифрования. С паролем копию можно открыть только с ним'
-      : 'An empty password keeps the file unencrypted. With a password the backup opens only with it';
+      ? 'Оставьте пустым для JSON без паролей хостов'
+      : 'Leave empty for plain JSON without host passwords';
   String get backupPasswordEnterForRestore => isRu
       ? 'Введите пароль копии' : 'Enter the backup password';
   String get backupPasswordTooShort => isRu
-      ? 'Пароль - минимум 6 символов' : 'Password must be at least 6 characters';
+      ? 'Минимум 6 символов' : 'At least 6 characters';
   String get backupPasswordMismatch => isRu ? 'Пароли не совпадают' : 'Passwords do not match';
   String get backupWrongPassword => isRu ? 'Неверный пароль' : 'Wrong password';
   String backupDoneWithSecrets(int count) => isRu
-      ? 'Копия создана: хосты, настройки и $count паролей'
-      : 'Backup created: hosts, settings and $count passwords';
+      ? 'Копия создана (паролей: $count)'
+      : 'Backup created (${count == 1 ? '1 password' : '$count passwords'})';
   String get backupDonePlain => isRu
-      ? 'Копия создана: хосты и настройки (сохранённых паролей нет)'
-      : 'Backup created: hosts and settings (no saved passwords)';
+      ? 'Копия создана (зашифрована)'
+      : 'Backup created (encrypted)';
   String get backupDoneNoSecrets => isRu
-      ? 'Копия создана (не зашифрована)' : 'Backup created (not encrypted)';
+      ? 'Копия создана (без паролей)' : 'Backup created (without passwords)';
   String backupRestored(int hostCount) => isRu
-      ? 'Восстановлено: $hostCount хостов' : 'Restored: $hostCount hosts';
+      ? 'Восстановлено (хостов: $hostCount)'
+      : 'Restored (${hostCount == 1 ? '1 host' : '$hostCount hosts'})';
   String backupFailed(String detail) => isRu
       ? 'Не удалось: $detail' : 'Failed: $detail';
   String get backupRestoreTitle => isRu ? 'Восстановление' : 'Restore';
   String backupRestoreConfirm(int hostCount) => isRu
-      ? 'Заменить текущие хосты и настройки данными из копии ($hostCount хостов)? Текущие данные будут перезаписаны'
-      : 'Replace current hosts and settings with the backup ($hostCount hosts)? Current data will be overwritten';
+      ? 'Заменить текущие хосты и настройки копией (хостов: $hostCount)?'
+      : 'Replace current hosts and settings with this backup (${hostCount == 1 ? '1 host' : '$hostCount hosts'})?';
   String get restore => isRu ? 'Восстановить' : 'Restore';
   String get appDescription => isRu
       ? 'Минималистичный и красивый SSH-клиент и менеджер подключений.'
@@ -455,19 +453,20 @@ class AppStrings {
   String get updateApplying => isRu ? 'Установка обновления…' : 'Applying update…';
   String updateSize(String size) =>
       isRu ? 'Размер: $size' : 'Size: $size';
-  String get updateCheck => isRu ? 'Проверить обновления' : 'Check for updates';
+  String get updateCheck => isRu ? 'Проверить' : 'Check';
+  String get updateChecking => isRu ? 'Проверка…' : 'Checking…';
   String get updateLatest =>
-      isRu ? 'Установлена последняя версия' : 'Latest version installed';
+      isRu ? 'Актуальная версия' : 'Up to date';
   String get updateCheckFailed => isRu
-      ? 'Не удалось проверить обновления'
-      : 'Could not check for updates';
+      ? 'Ошибка проверки'
+      : 'Check failed';
   String get updatesSection => isRu ? 'Обновления' : 'Updates';
   String get updateAutoCheck => isRu
-      ? 'Проверять обновления автоматически'
-      : 'Check for updates automatically';
+      ? 'Проверять автоматически'
+      : 'Check automatically';
   String get updatePromptFrequency => isRu
-      ? 'Сообщать о новой версии'
-      : 'Notify about new versions';
+      ? 'Напоминать'
+      : 'Remind';
   String get updateEveryDay => isRu ? 'Раз в день' : 'Daily';
   String get updateEvery3Days => isRu ? 'Раз в 3 дня' : 'Every 3 days';
   String get updateEveryWeek => isRu ? 'Раз в неделю' : 'Weekly';

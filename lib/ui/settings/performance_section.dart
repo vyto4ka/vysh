@@ -25,7 +25,7 @@ class PingSettings extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SettingRow(
-            label: strings.isRu ? 'Интервал проверки' : 'Ping interval',
+            label: strings.isRu ? 'Интервал' : 'Interval',
             child: SettingChoice<int>(
               value: s.pingIntervalSec,
               options: [
@@ -42,8 +42,8 @@ class PingSettings extends ConsumerWidget {
             contentPadding: EdgeInsets.zero,
             title: Text(
               strings.isRu
-                  ? 'Только пока список хостов на экране'
-                  : 'Only while the host list is visible',
+                  ? 'Только на экране хостов'
+                  : 'Only on hosts screen',
             ),
             value: s.pingOnlyVisible,
             onChanged: ctrl.setPingOnlyVisible,
@@ -67,7 +67,7 @@ class PerformanceSection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SettingRow(
-          label: strings.isRu ? 'История терминала' : 'Scrollback lines',
+          label: strings.isRu ? 'Буфер строк' : 'Scrollback',
           child: SettingChoice<int>(
             value: s.scrollbackLines,
             options: [
@@ -85,8 +85,8 @@ class PerformanceSection extends ConsumerWidget {
           contentPadding: EdgeInsets.zero,
           title: Text(
             strings.isRu
-                ? 'Пауза анимаций в фоновых вкладках'
-                : 'Pause animations in background tabs',
+                ? 'Пауза анимаций скрытых вкладок'
+                : 'Pause hidden tab animations',
           ),
           value: s.pauseHiddenTabs,
           onChanged: ctrl.setPauseHiddenTabs,

@@ -136,7 +136,7 @@ class _UpdateStatusLine extends StatelessWidget {
     final statusText = current != null
         ? 'vysh ${current.displayLatestVersion} · ${current.formattedSize}'
         : loading
-        ? strings.updateCheck
+        ? strings.updateChecking
         : hasError
         ? strings.updateCheckFailed
         : autoCheckEnabled

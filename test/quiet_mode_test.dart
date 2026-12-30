@@ -162,7 +162,7 @@ void main() {
       expect(initialSwitch.value, isFalse);
       expect(find.byType(UpdateSection), findsNothing);
       expect(find.text('Updates'), findsNothing);
-      expect(find.text('Disabled in quiet mode'), findsOneWidget);
+      expect(find.text('Enable "Background network" above'), findsOneWidget);
 
       // Карточка расположена строго выше первого раздела («Appearance»).
       final quietTop = tester.getTopLeft(quietFinder).dy;
@@ -170,7 +170,7 @@ void main() {
       expect(quietTop, lessThan(appearanceTop));
 
       final initialPingTile = tester.widget<SwitchListTile>(
-        find.widgetWithText(SwitchListTile, 'Check host reachability'),
+        find.widgetWithText(SwitchListTile, 'Check reachability'),
       );
       expect(initialPingTile.value, isFalse);
       expect(initialPingTile.onChanged, isNull);
@@ -181,7 +181,7 @@ void main() {
 
       expect(find.byType(UpdateSection), findsOneWidget);
       final enabledPingTile = tester.widget<SwitchListTile>(
-        find.widgetWithText(SwitchListTile, 'Check host reachability'),
+        find.widgetWithText(SwitchListTile, 'Check reachability'),
       );
       expect(enabledPingTile.value, isTrue);
       expect(enabledPingTile.onChanged, isNotNull);

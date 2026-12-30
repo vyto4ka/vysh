@@ -89,8 +89,8 @@ class _ColorSourceSectionState extends ConsumerState<ColorSourceSection> {
                         ? 'Акцент Windows не найден'
                         : 'Windows accent not found')
                   : (strings.isRu
-                        ? 'Акцент не найден: нужен xdg-desktop-portal с accent-color'
-                        : 'Accent not found: requires xdg-desktop-portal with accent-color'),
+                        ? 'Акцент не найден: нужен xdg-desktop-portal'
+                        : 'Accent not found: xdg-desktop-portal required'),
               style: error,
             )
           : const SizedBox.shrink(key: ValueKey('system-ok')),
@@ -125,8 +125,8 @@ class _ColorSourceSectionState extends ConsumerState<ColorSourceSection> {
               style: monoStyle(context, size: 13),
               decoration: InputDecoration(
                 labelText: strings.isRu
-                    ? 'Свой путь к файлу'
-                    : 'Custom file path',
+                    ? 'Путь к файлу'
+                    : 'File path',
                 hintText: '~/.config/vysh/colors.json',
                 filled: true,
                 border: OutlineInputBorder(

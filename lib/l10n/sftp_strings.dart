@@ -154,8 +154,8 @@ extension SftpStrings on AppStrings {
   String get followTerminalDirectoryTitle =>
       isRu ? 'Следовать папке терминала' : 'Follow terminal directory';
   String get followTerminalDirectoryDesc => isRu
-      ? 'Автоматически открывать в проводнике текущую рабочую папку оболочки'
-      : 'Automatically open the shell\'s current working directory in files';
+      ? 'Открывать текущую папку в проводнике'
+      : 'Open the current folder in Files';
   String get goToTerminalDirectory =>
       isRu ? 'Перейти в папку терминала' : 'Go to terminal folder';
   String get selectEntry => isRu ? 'Выбрать' : 'Select';

@@ -187,6 +187,7 @@ class SettingsPage extends ConsumerWidget {
                           SwitchListTile(
                             contentPadding: EdgeInsets.zero,
                             title: Text(strings.accessoryBarTitle),
+                            subtitle: Text(strings.accessoryBarDesc),
                             value: s.showAccessoryBar,
                             onChanged: ctrl.setShowAccessoryBar,
                           ),
@@ -218,7 +219,7 @@ class SettingsPage extends ConsumerWidget {
                             contentPadding: EdgeInsets.zero,
                             title: Text(
                               strings.isRu
-                                  ? 'Папка для скачанных файлов'
+                                  ? 'Папка загрузок'
                                   : 'Downloads folder',
                             ),
                             subtitle: Text(
@@ -259,7 +260,7 @@ class SettingsPage extends ConsumerWidget {
                           ListTile(
                             contentPadding: EdgeInsets.zero,
                             title: Text(
-                              strings.isRu ? 'Папка с данными' : 'Data folder',
+                              strings.isRu ? 'Папка данных' : 'Data folder',
                             ),
                             subtitle: Text(
                               AppPaths.configDir.path,

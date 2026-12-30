@@ -31,7 +31,7 @@ class ClipboardSection extends ConsumerWidget {
       contentPadding: EdgeInsets.zero,
       title: Text(
         isRu
-            ? 'Спрашивать перед вставкой нескольких строк'
+            ? 'Подтверждать многострочную вставку'
             : 'Confirm multi-line paste',
       ),
       value: s.confirmMultilinePaste,
@@ -60,7 +60,7 @@ class ClipboardSection extends ConsumerWidget {
           isRu ? 'Средняя кнопка' : 'Middle click',
           if (linux && rmbPaste) isRu ? 'ПКМ' : 'RMB',
         ],
-        rmbLabel: isRu ? 'ПКМ тоже вставляет' : 'Right click pastes too',
+        rmbLabel: isRu ? 'Вставка по ПКМ' : 'Right-click paste',
         rmbValue: linux && rmbPaste,
         onRmb: (v) => setRmb(true, v),
         onTap: () => ctrl.setLinuxClipboard(true),
@@ -83,7 +83,7 @@ class ClipboardSection extends ConsumerWidget {
         ],
         rmbLabel: isRu
             ? 'ПКМ копирует и вставляет'
-            : 'Right click copies and pastes',
+            : 'Right-click copy & paste',
         rmbValue: !linux && rmbPaste,
         onRmb: (v) => setRmb(false, v),
         onTap: () => ctrl.setLinuxClipboard(false),
@@ -93,7 +93,7 @@ class ClipboardSection extends ConsumerWidget {
       _StyleCard(
         selected: s.customClipboard,
         icon: Icons.tune,
-        title: isRu ? 'Своя' : 'Custom',
+        title: isRu ? 'Свои клавиши' : 'Custom',
         copyKeys: s.copyShortcut.split('+'),
         pasteKeys: s.pasteShortcut.split('+'),
         rmbLabel: '',
@@ -148,7 +148,7 @@ class ClipboardSection extends ConsumerWidget {
           child: SwitchListTile(
             contentPadding: EdgeInsets.zero,
             // Переключатель только про Ctrl+V: ⌘V на macOS вставляет всегда.
-            title: Text(isRu ? 'Ctrl+V тоже вставляет' : 'Ctrl+V pastes too'),
+            title: Text(isRu ? 'Вставка по Ctrl+V' : 'Paste with Ctrl+V'),
             value: s.ctrlVPaste,
             onChanged: ctrl.setCtrlVPaste,
           ),
@@ -189,7 +189,7 @@ class ClipboardSection extends ConsumerWidget {
                     shortcut: mac ? 'meta+V' : 'ctrl+shift+V',
                   );
                 },
-                child: Text(isRu ? 'Сбросить сочетания' : 'Reset shortcuts'),
+                child: Text(isRu ? 'Сбросить' : 'Reset'),
               ),
             ],
           ),
@@ -405,8 +405,8 @@ Future<String?> _recordShortcut(BuildContext context, bool isRu, String other) {
             if (value == other || reservedClipboardShortcut(value)) {
               setState(
                 () => error = isRu
-                    ? 'Сочетание занято или зарезервировано системой'
-                    : 'Shortcut is already used or reserved',
+                    ? 'Сочетание занято или недоступно'
+                    : 'Shortcut is in use or reserved',
               );
             } else {
               Navigator.pop(context, value);
@@ -415,12 +415,12 @@ Future<String?> _recordShortcut(BuildContext context, bool isRu, String other) {
           return KeyEventResult.handled;
         },
         child: AlertDialog(
-          title: Text(isRu ? 'Нажмите сочетание клавиш' : 'Press a shortcut'),
+          title: Text(isRu ? 'Нажмите сочетание' : 'Press a shortcut'),
           content: Text(
             error ??
                 (isRu
-                    ? 'Используйте Ctrl, Alt или ⌘ вместе с клавишей. Системные сочетания могут быть недоступны.'
-                    : 'Use Ctrl, Alt or ⌘ with a key. System shortcuts may be unavailable.'),
+                    ? 'Нажмите Ctrl, Alt или ⌘ с клавишей'
+                    : 'Press Ctrl, Alt or ⌘ with a key'),
           ),
           actions: [
             TextButton(
