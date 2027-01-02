@@ -7,6 +7,7 @@ import '../../domain/ports/secret_store.dart';
 import '../../domain/ports/session_prompts.dart';
 import '../../domain/ports/ssh_transport.dart';
 import '../../domain/services/known_hosts.dart';
+import '../../infra/storage/app_paths.dart';
 import '../../l10n/app_strings.dart';
 
 /// Сообщение для журнала или терминала на языке интерфейса.
@@ -203,7 +204,7 @@ class SessionAuthenticator {
         final raw = (host.keyPath?.trim().isNotEmpty ?? false)
             ? host.keyPath!.trim()
             : '~/.ssh/id_ed25519';
-        final path = expandHome(raw);
+        final path = resolveKeyPath(raw);
         final file = File(path);
         if (!await file.exists()) {
           throw SshFailure(SshError.keyFileMissing, {'path': path});
@@ -260,6 +261,42 @@ bool isPasswordPrompt(String text) {
     return false;
   }
   return RegExp(r'password|passwort|mot de passe|contrase|пароль').hasMatch(t);
+}
+
+final _iosContainerKeyPattern = RegExp(
+  r'/Containers/Data/Application/[^/]+/(?:Library/Application Support|Documents)/vysh/(.+)$',
+);
+
+/// Превращает путь ключа из профиля хоста в фактический путь на диске:
+/// * `~/...` → домашняя папка;
+/// * относительный путь (`keys/id_ed25519`) → внутри папки профиля [configDir];
+/// * устаревший абсолютный путь iOS-контейнера после смены UUID при обновлении
+///   `.ipa` → текущий [configDir] с тем же относительным хвостом.
+String resolveKeyPath(String raw, {String? configDir}) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return trimmed;
+  if (trimmed.startsWith('~')) return expandHome(trimmed);
+  if (kIsWeb) return trimmed;
+
+  final base = configDir ?? AppPaths.configDir.path;
+  final isAbsolute =
+      trimmed.startsWith('/') ||
+      trimmed.startsWith(r'\') ||
+      RegExp(r'^[A-Za-z]:[\\/]').hasMatch(trimmed);
+  if (!isAbsolute) {
+    final normalized = trimmed.replaceAll('/', Platform.pathSeparator);
+    final sep = Platform.pathSeparator;
+    return base.endsWith(sep) ? '$base$normalized' : '$base$sep$normalized';
+  }
+
+  final match = _iosContainerKeyPattern.firstMatch(trimmed);
+  if (match != null && !File(trimmed).existsSync()) {
+    final rel = match.group(1)!;
+    final sep = Platform.pathSeparator;
+    final candidate = base.endsWith(sep) ? '$base$rel' : '$base$sep$rel';
+    if (File(candidate).existsSync()) return candidate;
+  }
+  return trimmed;
 }
 
 /// `~/...` → домашняя папка (на Windows - %USERPROFILE%).

@@ -7,21 +7,29 @@ import '../../domain/ports/secret_store.dart';
 
 /// Секреты в системном хранилище:
 /// Windows - Credential Manager / DPAPI, Linux - Secret Service (libsecret),
-/// macOS - Keychain (доступен после первого разблокирования).
+/// macOS / iOS - Keychain (доступен после первого разблокирования), Android - Keystore.
 class KeyringSecretStore implements SecretStore {
   static FlutterSecureStorage _build() {
     if (kIsWeb) return const FlutterSecureStorage();
-    return Platform.isMacOS
-        ? const FlutterSecureStorage(
-            mOptions: MacOsOptions(
-              accessibility: KeychainAccessibility.first_unlock,
-              // Классический (не data-protection) Keychain: не требует
-              // keychain-access-groups и provisioning-профиля - приложение
-              // без App Group, сборка без аккаунта Apple Developer.
-              usesDataProtectionKeychain: false,
-            ),
-          )
-        : const FlutterSecureStorage();
+    if (Platform.isMacOS) {
+      return const FlutterSecureStorage(
+        mOptions: MacOsOptions(
+          accessibility: KeychainAccessibility.first_unlock,
+          // Классический (не data-protection) Keychain: не требует
+          // keychain-access-groups и provisioning-профиля - приложение
+          // без App Group, сборка без аккаунта Apple Developer.
+          usesDataProtectionKeychain: false,
+        ),
+      );
+    }
+    if (Platform.isIOS) {
+      // Без App Group и iCloud sync: работает при любом способе подписи .ipa
+      // (Xcode, AltStore, SideStore, Sideloadly, TrollStore).
+      return const FlutterSecureStorage(
+        iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock),
+      );
+    }
+    return const FlutterSecureStorage();
   }
 
   final _storage = _build();

@@ -109,7 +109,15 @@ class UpdateInstaller {
   @visibleForTesting
   static String extensionFromUrl(String url) {
     final path = Uri.parse(url).path.toLowerCase();
-    for (final ext in ['.tar.gz', '.zip', '.dmg', '.deb', '.rpm', '.apk']) {
+    for (final ext in [
+      '.tar.gz',
+      '.zip',
+      '.dmg',
+      '.deb',
+      '.rpm',
+      '.apk',
+      '.ipa',
+    ]) {
       if (path.endsWith(ext)) return ext;
     }
     throw UpdateInstallException(

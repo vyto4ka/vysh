@@ -140,7 +140,7 @@ flutter build apk --release --dart-define="BUILD_DATE=$(git log -1 --date=format
 
 ### Кэш CI и тестовые артефакты
 
-Релиз собирается на теге, а кэш, сохранённый на теге, следующему тегу недоступен - только кэш ветки main. Поэтому единый workflow `CI` (`.github/workflows/ci.yml`) после общих тестов собирает все четыре платформы (Linux, Windows, macOS и Android) на каждый push в main, в PR, вручную (`workflow_dispatch` с выбором платформы) и раз в неделю по расписанию. Готовые архивы, DMG и APK прикрепляются как артефакты запуска на 14 дней - их можно скачать со страницы запуска без публикации релиза.
+Релиз собирается на теге, а кэш, сохранённый на теге, следующему тегу недоступен - только кэш ветки main. Поэтому единый workflow `CI` (`.github/workflows/ci.yml`) после общих тестов собирает все пять платформ (Linux, Windows, macOS, Android и iOS) на каждый push в main, в PR, вручную (`workflow_dispatch` с выбором платформы) и раз в неделю по расписанию. Готовые архивы, DMG, APK и IPA прикрепляются как артефакты запуска на 14 дней - их можно скачать со страницы запуска без публикации релиза.
 
 ## macOS
 
@@ -153,6 +153,15 @@ CI собирает `vysh-<тег>-macos.dmg` на `macos-latest` без как�
 ```
 
 Требуется полный Xcode: `flutter build macos` вызывает `xcodebuild`, которого нет в Command Line Tools. App Sandbox выключен намеренно: SSH-клиенту нужен `~/.ssh` (ключи по пути из настроек хоста, `id_*` по умолчанию), а песочница пускает только в выбранные файлы и только до перезапуска. Профиль лежит в `~/Library/Application Support/vysh`.
+
+## iOS
+
+CI собирает неподписанный `vysh-<тег>-ios.ipa` (в `ci.yml` — `vysh-ci-ios.ipa`) на `macos-latest` командой `flutter build ios --release --no-codesign` с упаковкой `Payload/Runner.app` и проверкой архитектуры (`arm64`) и `Info.plist`.
+
+- **Установка:** через AltStore, SideStore, Sideloadly, TrollStore или Xcode (подписывается сертификатом пользователя или запускается без подписи на TrollStore).
+- **Хранение данных:** конфиги профиля (`hosts.json`, `settings.json`, `known_hosts.json`), шрифты и импортированные приватные SSH-ключи (`keys/`, сохраняемые относительным путём от профиля, чтобы пережить смену UUID контейнера при обновлении `.ipa`) лежат в `Library/Application Support/vysh/` и скрыты от сторонних приложений. Скачанные по SFTP файлы и локальная панель проводника работают в `Documents/` (`Documents/Downloads/`), открытой в приложении «Файлы → На iPhone → vysh» (`UIFileSharingEnabled`).
+- **Секреты:** iOS Keychain (`KeychainAccessibility.first_unlock`) без App Group и iCloud Keychain — работает при любом способе подписи.
+- **Локальная оболочка:** недоступна в песочнице iOS (кнопка скрыта, нативный `flutter_pty` собирается со stub-заглушкой без `fork`/`execvp`).
 
 ## Если что-то пошло не так
 

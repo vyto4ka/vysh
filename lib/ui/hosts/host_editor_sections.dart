@@ -149,7 +149,7 @@ class _AuthSection extends StatelessWidget {
               label: strings.authKey,
               icon: Icons.key,
             ),
-            if (!PlatformCapabilities.sharedDownloads ||
+            if (PlatformCapabilities.homeSshDir ||
                 form.auth == AuthMethod.agent)
               ExpressiveSegment(
                 value: AuthMethod.agent,

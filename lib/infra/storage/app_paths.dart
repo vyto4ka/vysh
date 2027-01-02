@@ -18,6 +18,7 @@ class AppPaths {
   AppPaths._();
 
   static Directory? _configDir;
+  static Directory? _documentsDir;
   static Directory? _fallbackDir;
 
   static Directory get configDir {
@@ -29,6 +30,10 @@ class AppPaths {
       return Directory('/vysh');
     }
   }
+
+  /// Пользовательская папка Documents на iOS (видна в приложении «Файлы»).
+  /// На остальных платформах null.
+  static Directory? get iosDocumentsDir => _documentsDir;
 
   /// Папку профиля создать не удалось: данные временно пишутся во
   /// временную папку, и пользователь должен об этом узнать.
@@ -47,6 +52,13 @@ class AppPaths {
         } catch (_) {}
       }
       _configDir = dir;
+      if (Platform.isIOS) {
+        try {
+          final docs = await getApplicationDocumentsDirectory();
+          await docs.create(recursive: true);
+          _documentsDir = docs;
+        } catch (_) {}
+      }
     } catch (e) {
       initError = (path: path ?? '?', error: '$e');
     }
@@ -81,10 +93,21 @@ class AppPaths {
   @visibleForTesting
   static set configDirForTest(Directory dir) => _configDir = dir;
 
+  /// Своя папка Documents для тестов.
+  @visibleForTesting
+  static set iosDocumentsDirForTest(Directory? dir) => _documentsDir = dir;
+
   static Future<String> _resolve() async {
     if (kIsWeb) return 'vysh';
     try {
-      if (Platform.isAndroid || Platform.isIOS) {
+      if (Platform.isIOS) {
+        // Профиль (hosts.json, settings.json, keys/) держим в Application Support,
+        // а не в Documents: Documents открыта в приложении «Файлы» (UIFileSharingEnabled)
+        // для скачанных по SFTP файлов и не должна светить конфиги и приватные ключи.
+        final support = await getApplicationSupportDirectory();
+        return _join(support.path, 'vysh');
+      }
+      if (Platform.isAndroid) {
         final docs = await getApplicationDocumentsDirectory();
         return _join(docs.path, 'vysh');
       }

@@ -487,6 +487,11 @@ class UpdateService {
     return null;
   }
 
+  /// Релизный IPA для iOS (обновление через скачивание в браузере и переподпись).
+  @visibleForTesting
+  static Map<String, dynamic>? findIpaAsset(List? assets) =>
+      _findBySuffixes(assets, const ['-ios.ipa', '.ipa']);
+
   static Map<String, dynamic>? _findAssetForCurrentPlatform(List? assets) {
     if (Platform.isWindows) {
       return _findBySuffixes(assets, const ['-windows-x64.zip', '.zip']);
@@ -499,6 +504,9 @@ class UpdateService {
     }
     if (Platform.isAndroid) {
       return findApkAsset(assets, androidAbiFromVersion(Platform.version));
+    }
+    if (Platform.isIOS) {
+      return findIpaAsset(assets);
     }
     return null;
   }
@@ -544,13 +552,17 @@ class UpdateService {
     return null;
   }
 
-  /// Установщики Linux (deb/rpm/AppImage в будущем): системный установщик
-  /// пусть решает пользователь - ведём на страницу релиза.
+  /// Установщики Linux (deb/rpm/AppImage в будущем) и IPA для iOS:
+  /// самообновление поверх текущей установки невозможно - ведём в браузер.
+  @visibleForTesting
+  static bool isSetupAsset(String assetName) => _isSetupAsset(assetName);
+
   static bool _isSetupAsset(String assetName) {
     final name = assetName.toLowerCase();
     return name.endsWith('.deb') ||
         name.endsWith('.rpm') ||
-        name.endsWith('.appimage');
+        name.endsWith('.appimage') ||
+        name.endsWith('.ipa');
   }
 
   static bool _isValidReleaseTag(String tagName) {

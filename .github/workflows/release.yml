@@ -227,6 +227,48 @@ jobs:
           name: macos
           path: vysh-*-macos.dmg
 
+  ios:
+    needs: check
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get
+      - name: Сборка приложения и IPA (без подписи, для sideloading)
+        run: |
+          set -euo pipefail
+          BUILD_DATE=$(TZ=UTC git log -1 --date=format-local:'%d.%m.%y %H:%M:%S' --format=%cd)
+          flutter build ios --release --no-codesign --dart-define="BUILD_DATE=$BUILD_DATE"
+          STAGING=build/ipa_staging
+          rm -rf "$STAGING" && mkdir -p "$STAGING/Payload"
+          cp -R build/ios/iphoneos/Runner.app "$STAGING/Payload/Runner.app"
+          (cd "$STAGING" && zip -qr -9 "$GITHUB_WORKSPACE/vysh-${GITHUB_REF_NAME}-ios.ipa" Payload)
+      - name: Проверка IPA
+        run: |
+          set -euo pipefail
+          IPA="vysh-${GITHUB_REF_NAME}-ios.ipa"
+          test -s "$IPA"
+          CHECK_DIR=$(mktemp -d)
+          unzip -q "$IPA" -d "$CHECK_DIR"
+          APP="$CHECK_DIR/Payload/Runner.app"
+          test -x "$APP/Runner" || { echo "::error::бинарника Runner нет в IPA"; exit 1; }
+          test -d "$APP/Frameworks/Flutter.framework" || { echo "::error::Flutter.framework нет в IPA"; exit 1; }
+          test -d "$APP/Frameworks/App.framework" || { echo "::error::App.framework нет в IPA"; exit 1; }
+          ARCHS=$(lipo -archs "$APP/Runner")
+          echo "архитектуры Runner: $ARCHS"
+          case "$ARCHS" in *arm64*) ;; *) echo "::error::нет arm64 в Runner: $ARCHS"; exit 1 ;; esac
+          BUNDLE_ID=$(plutil -extract CFBundleIdentifier raw "$APP/Info.plist")
+          test "$BUNDLE_ID" = "uwu.vyto4ka.vysh" || { echo "::error::неверный CFBundleIdentifier: $BUNDLE_ID"; exit 1; }
+          rm -rf "$CHECK_DIR"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios
+          path: vysh-*-ios.ipa
+
   nix-check:
     name: NixOS package
     needs: linux
@@ -277,7 +319,7 @@ jobs:
           done
 
   release:
-    needs: [linux, nix-check, windows, android, macos]
+    needs: [linux, nix-check, windows, android, macos, ios]
     runs-on: ubuntu-latest
     permissions:
       contents: write

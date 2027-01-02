@@ -6,6 +6,7 @@ analyzer:
     - android/**
     - third_party/**
     - macos/**
+    - ios/**
 include: package:flutter_lints/flutter.yaml
 
 linter:

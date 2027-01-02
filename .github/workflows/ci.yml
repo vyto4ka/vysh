@@ -1,7 +1,7 @@
 name: CI
 
-# Единый пайплайн проверки, прогрева кэша и сборки артефактов для всех 4 платформ
-# без публикации релиза. Готовые архивы, DMG и APK доступны во вкладке Artifacts
+# Единый пайплайн проверки, прогрева кэша и сборки артефактов для всех 5 платформ
+# без публикации релиза. Готовые архивы, DMG, APK и IPA доступны во вкладке Artifacts
 # на странице запуска (хранятся 14 дней).
 on:
   push:
@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       platform:
-        description: Платформа для сборки (all — все четыре)
+        description: Платформа для сборки (all — все пять)
         type: choice
         default: all
         options:
@@ -22,6 +22,7 @@ on:
           - windows
           - macos
           - android
+          - ios
 
 permissions:
   contents: read
@@ -305,4 +306,54 @@ jobs:
         with:
           name: vysh-android-apk
           path: vysh-ci-android-*.apk
+          retention-days: 14
+
+  ios:
+    name: iOS
+    needs: check
+    if: github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'ios'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get
+      - name: Сборка приложения и IPA (без подписи, для sideloading)
+        run: |
+          set -euo pipefail
+          BUILD_DATE=$(TZ=UTC git log -1 --date=format-local:'%d.%m.%y %H:%M:%S' --format=%cd)
+          flutter build ios --release --no-codesign --dart-define="BUILD_DATE=$BUILD_DATE"
+          STAGING=build/ipa_staging
+          rm -rf "$STAGING" && mkdir -p "$STAGING/Payload"
+          cp -R build/ios/iphoneos/Runner.app "$STAGING/Payload/Runner.app"
+          (cd "$STAGING" && zip -qr -9 "$GITHUB_WORKSPACE/vysh-ci-ios.ipa" Payload)
+      - name: Проверка IPA
+        run: |
+          set -euo pipefail
+          test -s vysh-ci-ios.ipa
+          CHECK_DIR=$(mktemp -d)
+          unzip -q vysh-ci-ios.ipa -d "$CHECK_DIR"
+          APP="$CHECK_DIR/Payload/Runner.app"
+          test -d "$APP" || { echo "::error::Payload/Runner.app нет в IPA"; exit 1; }
+          test -x "$APP/Runner" || { echo "::error::бинарника Runner нет в IPA"; exit 1; }
+          test -d "$APP/Frameworks/Flutter.framework" || { echo "::error::Flutter.framework нет в IPA"; exit 1; }
+          test -d "$APP/Frameworks/App.framework" || { echo "::error::App.framework нет в IPA"; exit 1; }
+          ARCHS=$(lipo -archs "$APP/Runner")
+          echo "архитектуры Runner: $ARCHS"
+          case "$ARCHS" in *arm64*) ;; *) echo "::error::нет arm64 в Runner: $ARCHS"; exit 1 ;; esac
+          BUNDLE_ID=$(plutil -extract CFBundleIdentifier raw "$APP/Info.plist")
+          test "$BUNDLE_ID" = "uwu.vyto4ka.vysh" || { echo "::error::неверный CFBundleIdentifier: $BUNDLE_ID"; exit 1; }
+          SHARING=$(plutil -extract UIFileSharingEnabled raw "$APP/Info.plist")
+          test "$SHARING" = "true" || { echo "::error::UIFileSharingEnabled не включён"; exit 1; }
+          LAN_DESC=$(plutil -extract NSLocalNetworkUsageDescription raw "$APP/Info.plist")
+          test -n "$LAN_DESC" || { echo "::error::NSLocalNetworkUsageDescription пуст"; exit 1; }
+          rm -rf "$CHECK_DIR"
+      - name: Артефакт iOS
+        uses: actions/upload-artifact@v4
+        with:
+          name: vysh-ios-ipa
+          path: vysh-ci-ios.ipa
           retention-days: 14

@@ -91,6 +91,9 @@ extension SftpStrings on AppStrings {
   String get downloadingToDownloads => isRu
       ? 'Скачивание в папку Download'
       : 'Downloading to the Download folder';
+  String get downloadingToIosDownloads => isRu
+      ? 'Скачивание в Файлы → vysh/Downloads'
+      : 'Downloading to Files → vysh/Downloads';
   String downloadingTo(String dir) =>
       isRu ? 'Скачивание в $dir' : 'Downloading to $dir';
   String savedOnServer(String name) =>

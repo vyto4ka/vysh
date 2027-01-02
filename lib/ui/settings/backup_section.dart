@@ -60,14 +60,13 @@ class BackupSection extends ConsumerWidget {
           SnackBar(content: Text(text)),
         );
 
-    // 1. Куда сохранить. На Android своего диалога «Сохранить как» нет -
-    // файл пишем во временную папку и публикуем в общую Download
-    // (MediaStore), как это делает скачивание из SFTP.
+    // 1. Куда сохранить. На Android и iOS getSaveLocation в file_selector нет:
+    // используем нативный системный диалог (SAF на Android, Files на iOS).
     final stamp =
         DateTime.now().toIso8601String().replaceAll(RegExp(r'[:.]'), '-');
     final defaultName = 'vysh-backup-$stamp.vyshbak';
-    if (PlatformCapabilities.sharedDownloads) {
-      await _createOnAndroid(context, ref, ctrl, defaultName);
+    if (PlatformCapabilities.nativeSaveDocument) {
+      await _createWithNativePicker(context, ref, ctrl, defaultName);
       return;
     }
     final path = await getSaveLocation(
@@ -105,10 +104,10 @@ class BackupSection extends ConsumerWidget {
     }
   }
 
-  /// Создание бэкапа на Android: пароль → системный диалог
-  /// «Сохранить как» (SAF) → запись байтов по выбранному URI.
+  /// Создание бэкапа на Android и iOS: пароль → системный диалог
+  /// «Сохранить как» (SAF / UIDocumentPickerViewController) → запись байтов.
   /// Пользователь сам выбирает место и имя файла.
-  Future<void> _createOnAndroid(BuildContext context, WidgetRef ref,
+  Future<void> _createWithNativePicker(BuildContext context, WidgetRef ref,
       BackupController ctrl, String name) async {
     final strings = AppStrings.of(context, ref.read(settingsProvider).language);
     final messenger = ScaffoldMessenger.of(context);
@@ -165,6 +164,9 @@ class BackupSection extends ConsumerWidget {
           // Android отдаёт произвольные файлы как octet-stream.
           mimeTypes:
               isMobile ? const ['application/octet-stream', 'application/json'] : null,
+          // iOS требует непустой список UTI (иначе file_selector_ios бросает ArgumentError);
+          // public.data нужен для пользовательского расширения .vyshbak.
+          uniformTypeIdentifiers: const ['public.data', 'public.json'],
         ),
       ],
     );

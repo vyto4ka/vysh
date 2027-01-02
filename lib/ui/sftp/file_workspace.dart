@@ -542,6 +542,8 @@ class _BrowserState extends ConsumerState<_Browser> {
       ? (_hasStorageAccess
             ? (widget.isRu ? 'Память устройства' : 'Device storage')
             : (widget.isRu ? 'Файлы приложения' : 'App files'))
+      : PlatformCapabilities.isIOS
+      ? (widget.isRu ? 'Файлы приложения' : 'App files')
       : (widget.isRu ? 'Этот компьютер' : 'This computer');
 
   String get _sourceTitle => _source.isEmpty

@@ -4,7 +4,7 @@ import 'package:path_provider/path_provider.dart';
 import 'local_files.dart';
 
 /// Browsing and local shells must agree on an accessible starting directory.
-/// Android's HOME/current directory often points outside the app sandbox.
+/// Android and iOS HOME/current directories point to sandbox/system roots.
 class LocalDirectories {
   static Future<String> home() async {
     if (Platform.isAndroid && await LocalFiles.hasStorageAccess()) {
@@ -14,6 +14,7 @@ class LocalDirectories {
     }
     return resolve(
       android: Platform.isAndroid,
+      ios: Platform.isIOS,
       candidates: [
         if (Platform.isWindows) ...[
           Platform.environment['USERPROFILE'],
@@ -27,6 +28,8 @@ class LocalDirectories {
         final docs = (await getApplicationDocumentsDirectory()).path;
         // На Android в корне documents лежит служебная папка `vysh/` с
         // hosts.json и settings.json — отдаём отдельную подпапку `files/`.
+        // На iOS профиль лежит в Application Support, поэтому весь `Documents/`
+        // свободен для пользовательских файлов и виден в приложении «Файлы».
         return Platform.isAndroid ? '$docs/files' : docs;
       },
     );
@@ -34,10 +37,12 @@ class LocalDirectories {
 
   static Future<String> resolve({
     required bool android,
+    bool ios = false,
     required List<String?> candidates,
     required Future<String> Function() documents,
   }) async {
-    if (!android) {
+    final sandboxed = android || ios;
+    if (!sandboxed) {
       for (final candidate in candidates) {
         if (candidate != null &&
             candidate.isNotEmpty &&
@@ -51,10 +56,10 @@ class LocalDirectories {
       await Directory(path).create(recursive: true);
       if (await readable(path)) return path;
     } catch (_) {}
-    if (!android && await readable(Directory.current.path)) {
+    if (!sandboxed && await readable(Directory.current.path)) {
       return Directory.current.path;
     }
-    // A private fallback, never / or shared Android storage requiring a grant.
+    // A private fallback, never / or shared mobile storage requiring a grant.
     return (await Directory.systemTemp.createTemp('vysh-files-')).path;
   }
 

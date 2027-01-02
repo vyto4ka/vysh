@@ -104,6 +104,7 @@ class ReleaseToolsTest(unittest.TestCase):
             "vysh-v1.2.3-android-x86_64.apk",
             "vysh-v1.2.3-android-arm64-v8a.apk",
             "vysh-v1.2.3-android-armeabi-v7a.apk",
+            "vysh-v1.2.3-ios.ipa",
             "vysh-v1.2.3-linux-x64.tar.gz",
             "vysh-v1.2.3-macos.dmg",
             "vysh-v1.2.3-windows-x64.zip",
@@ -124,6 +125,8 @@ class ReleaseToolsTest(unittest.TestCase):
         self.assertIn("Nix: `nix run github:vyto4ka/vysh`", body)
         self.assertIn("**macOS** (12+)", body)
         self.assertIn("**Android** (8.0+)", body)
+        self.assertIn("**iOS** (15.0+)", body)
+        self.assertIn("vysh-v1.2.3-ios.ipa", body)
         self.assertIn("SHA256SUMS", body)
         # arm64-v8a идёт первым в строке Android
         self.assertLess(body.index("arm64-v8a.apk"), body.index("armeabi-v7a.apk"))

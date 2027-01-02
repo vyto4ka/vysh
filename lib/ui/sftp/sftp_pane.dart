@@ -494,7 +494,9 @@ class _SftpPaneState extends ConsumerState<SftpPane> {
       );
       if (path != null && mounted) {
         _toast(
-          DesktopEnv.isMobile
+          PlatformCapabilities.isIOS
+              ? _s.downloadingToIosDownloads
+              : DesktopEnv.isMobile
               ? _s.downloadingToDownloads
               : _s.downloadingTo(_parentDir(path)),
         );
@@ -922,7 +924,7 @@ class _SftpPaneState extends ConsumerState<SftpPane> {
     final sel = _selection;
     final single = sel.length == 1 ? sel.first : null;
     final error = Theme.of(context).colorScheme.error;
-    final sharedAndroid = PlatformCapabilities.sharedDownloads;
+    final canPickDir = PlatformCapabilities.directoryPicker;
     final mac = PlatformCapabilities.isMacOS;
     final clip = ref.read(sftpClipboardProvider);
 
@@ -967,7 +969,7 @@ class _SftpPaneState extends ConsumerState<SftpPane> {
           icon: Icons.download,
           onPressed: () => _download(sel),
         ),
-        if (!sharedAndroid)
+        if (canPickDir)
           menuItem(
             _s.downloadTo,
             icon: Icons.drive_file_move_outlined,
@@ -1084,7 +1086,7 @@ class _SftpPaneState extends ConsumerState<SftpPane> {
         icon: Icons.upload_file,
         onPressed: _uploadFiles,
       ),
-      if (!PlatformCapabilities.sharedDownloads)
+      if (PlatformCapabilities.directoryPicker)
         menuItem(
           _s.uploadFolder,
           icon: Icons.drive_folder_upload_outlined,

@@ -36,6 +36,7 @@ Future<void> importMxtSessions(
         mimeTypes: isMobile
             ? const ['application/octet-stream', 'text/plain']
             : null,
+        uniformTypeIdentifiers: const ['public.data', 'public.plain-text'],
       ),
     ],
   );
@@ -104,7 +105,7 @@ Future<void> exportMxtGroup(
   final suggestedName = suggestedMxtFileName(groupName);
 
   try {
-    if (PlatformCapabilities.sharedDownloads) {
+    if (PlatformCapabilities.nativeSaveDocument) {
       final uri = await LocalFiles.saveDocument(
         bytes,
         suggestedName,

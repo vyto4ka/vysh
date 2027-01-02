@@ -106,7 +106,7 @@
 - **Transfer** — задача в `TransferQueue`: направление, пути, размер, прогресс, скорость и отмена.
 
 ### 3.2 Хранение данных
-- Windows: `%APPDATA%\vysh\`; Linux: `$XDG_CONFIG_HOME/vysh/` (обычно `~/.config/vysh/`); macOS: `~/Library/Application Support/vysh/`; Android: внутреннее хранилище приложения. На ПК путь переопределяется через `VYSH_CONFIG_DIR`.
+- Windows: `%APPDATA%\vysh\`; Linux: `$XDG_CONFIG_HOME/vysh/` (обычно `~/.config/vysh/`); macOS: `~/Library/Application Support/vysh/`; Android: внутреннее хранилище приложения; iOS: профиль (`hosts.json`, `settings.json`, `known_hosts.json`, `fonts/`, `keys/`) в `Library/Application Support/vysh/`, а скачанные по SFTP файлы и локальная панель проводника — в `Documents/` (`Documents/Downloads/`), видимой в приложении «Файлы» (`UIFileSharingEnabled`). На ПК путь переопределяется через `VYSH_CONFIG_DIR`.
 - Файлы профиля (`hosts.json`, `settings.json`, `known_hosts.json`, `colors.json`, `fonts/`) не содержат открытых секретов и подходят для синхронизации через git или Syncthing.
 
 ## 4. Внешний вид, система движения и темы

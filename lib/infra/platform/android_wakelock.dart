@@ -5,21 +5,31 @@ import 'package:flutter/services.dart';
 import '../../domain/ports/background_sessions.dart';
 
 /// Android: foreground-сервис с уведомлением держит процесс, пока есть
-/// живые сессии (wake lock сервис берёт сам). На остальных платформах - ничего.
+/// живые сессии (wake lock сервис берёт сам).
+/// iOS: при уходе в фон запрашивает `beginBackgroundTask` (~30 с), чтобы
+/// переключение в менеджер паролей/2FA не обрывало активные SSH-сессии.
+/// На остальных платформах - ничего.
 class AndroidBackgroundSessions implements BackgroundSessions {
-  const AndroidBackgroundSessions({@visibleForTesting bool? debugIsAndroid})
-    : _debugIsAndroid = debugIsAndroid;
+  const AndroidBackgroundSessions({
+    @visibleForTesting bool? debugIsAndroid,
+    @visibleForTesting bool? debugIsIOS,
+  }) : _debugIsAndroid = debugIsAndroid,
+       _debugIsIOS = debugIsIOS;
 
   final bool? _debugIsAndroid;
+  final bool? _debugIsIOS;
 
   static const _channel = MethodChannel('uwu.vyto4ka.vysh/wakelock');
 
-  bool get _android {
-    final override = _debugIsAndroid;
-    if (override != null) return override;
+  bool get _mobile {
+    final androidOverride = _debugIsAndroid;
+    final iosOverride = _debugIsIOS;
+    if (androidOverride != null || iosOverride != null) {
+      return (androidOverride ?? false) || (iosOverride ?? false);
+    }
     if (kIsWeb) return false;
     try {
-      return Platform.isAndroid;
+      return Platform.isAndroid || Platform.isIOS;
     } catch (_) {
       return false;
     }
@@ -27,7 +37,7 @@ class AndroidBackgroundSessions implements BackgroundSessions {
 
   @override
   void active(String title) {
-    if (!_android) return;
+    if (!_mobile) return;
     _channel
         .invokeMethod<bool>('acquire', {'title': title})
         .catchError((_) => false);
@@ -35,13 +45,13 @@ class AndroidBackgroundSessions implements BackgroundSessions {
 
   @override
   void idle() {
-    if (!_android) return;
+    if (!_mobile) return;
     _channel.invokeMethod<bool>('release').catchError((_) => false);
   }
 
   @override
   void setDisconnectHandler(void Function()? onDisconnect) {
-    if (!_android) return;
+    if (!_mobile) return;
     if (onDisconnect == null) {
       _channel.setMethodCallHandler(null);
       return;

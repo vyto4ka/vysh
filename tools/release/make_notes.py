@@ -92,6 +92,10 @@ def build_downloads_block(files: list[str], repo: str, tag: str) -> str:
             apk_items.append(_link(repo, tag, name, label))
         rows.append(("**Android** (8.0+)", " · ".join(apk_items)))
 
+    ios_items = [_link(repo, tag, name) for name in _pick(files, ".ipa")]
+    if ios_items:
+        rows.append(("**iOS** (15.0+)", " · ".join(ios_items)))
+
     if not rows:
         return ""
 
@@ -148,6 +152,8 @@ def build_install_block(
             "и нажмите «Всё равно открыть» (на macOS 12–14 достаточно Control+клик → «Открыть»).",
             "- **Android 8.0+:** большинству устройств подходит `arm64-v8a`, старым 32-битным устройствам нужен `armeabi-v7a`. "
             "Новая версия устанавливается поверх прежней.",
+            "- **iOS 15.0+:** неподписанный `.ipa` устанавливается через AltStore, SideStore, Sideloadly или TrollStore. "
+            "Загрузки SFTP сохраняются в приложении «Файлы → На iPhone → vysh → Downloads».",
             "- **Обновление:** встроенная проверка доступна в «Настройки → Обновления». "
             "При ручном обновлении замените папку программы: профиль и пароли хранятся отдельно.",
         ]

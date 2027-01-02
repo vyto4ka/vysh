@@ -132,14 +132,14 @@ class _HostEditorSheetState extends ConsumerState<_HostEditorSheet> {
   Future<void> _pickKey() async {
     final file = await openFile(
       confirmButtonText: context.strings.choose,
-      initialDirectory: PlatformCapabilities.sharedDownloads
-          ? null
-          : expandHome('~/.ssh'),
+      initialDirectory: PlatformCapabilities.homeSshDir
+          ? expandHome('~/.ssh')
+          : null,
     );
     if (file == null || !mounted) return;
-    if (PlatformCapabilities.sharedDownloads) {
-      // На Android file_selector возвращает копию из cacheDir, которую ОС
-      // может очистить. Копируем ключ в постоянную папку профиля `keys/`.
+    if (PlatformCapabilities.importKeysToProfile) {
+      // На Android и iOS file_selector возвращает временную копию из cache/tmp,
+      // которую ОС может очистить. Копируем ключ в постоянную папку профиля `keys/`.
       try {
         final keysDir = Directory(
           LocalFiles.join(AppPaths.configDir.path, 'keys'),
@@ -153,7 +153,12 @@ class _HostEditorSheetState extends ConsumerState<_HostEditorSheet> {
           LocalFiles.releasePath(target.path);
         }
         if (!mounted) return;
-        _form.keyPath.text = target.path;
+        // На iOS при обновлении .ipa ОС меняет UUID контейнера приложения,
+        // поэтому храним относительный путь от папки профиля (`keys/<файл>`).
+        final storedName = target.path.split(RegExp(r'[\\/]')).last;
+        _form.keyPath.text = PlatformCapabilities.isIOS
+            ? 'keys/$storedName'
+            : target.path;
         return;
       } catch (e) {
         debugPrint('vysh: не удалось скопировать ключ в профиль: $e');

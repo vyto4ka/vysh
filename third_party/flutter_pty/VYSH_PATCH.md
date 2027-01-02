@@ -40,6 +40,13 @@
   освобождаются `options`, закрывается `fd` при выходе из `read_loop` и
   обрабатывается `EINTR`.
 
+**src/flutter_pty.c и src/flutter_pty_ios.c (iOS):**
+
+- На iOS (`TARGET_OS_IPHONE && !TARGET_OS_MACCATALYST`) `fork()` и `execvp()`
+  помечены `__IOS_PROHIBITED` в iOS SDK и не компилируются (да и локального
+  shell в песочнице iOS нет). Для iOS подключается минимальная заглушка
+  `flutter_pty_ios.c` с теми же FFI-символами.
+
 **lib/flutter_pty.dart:**
 
 - На всех платформах (не только Windows) наследуется полное окружение

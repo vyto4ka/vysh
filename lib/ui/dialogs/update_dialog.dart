@@ -91,7 +91,7 @@ String sanitizeReleaseNotes(String raw) {
     (m) {
       final block = m.group(0)!;
       return RegExp(
-            r'\.(?:zip|tar\.gz|dmg|apk|deb|rpm|appimage)\b|PKGBUILD|releases/download/',
+            r'\.(?:zip|tar\.gz|dmg|apk|ipa|deb|rpm|appimage)\b|PKGBUILD|releases/download/',
             caseSensitive: false,
           ).hasMatch(block)
           ? ''

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../../domain/models/local_file_failure.dart';
+import '../storage/app_paths.dart';
 
 /// Работа с локальными файлами и системными приложениями.
 class LocalFiles {
@@ -108,16 +109,17 @@ class LocalFiles {
     }
   }
 
-  /// Системный диалог «Сохранить как» (Android, SAF ACTION_CREATE_DOCUMENT):
-  /// пользователь выбирает место и имя файла, байты [bytes] записываются туда.
-  /// Возвращает URI сохранённого файла; null - пользователь отменил диалог.
+  /// Системный диалог «Сохранить как» (Android SAF ACTION_CREATE_DOCUMENT,
+  /// iOS UIDocumentPickerViewController): пользователь выбирает место и имя
+  /// файла, байты [bytes] записываются туда.
+  /// Возвращает URI/путь сохранённого файла; null - пользователь отменил диалог.
   /// На других платформах/неудаче бросает исключение или возвращает null.
   static Future<String?> saveDocument(
     List<int> bytes,
     String suggestedName,
     String mimeType,
   ) async {
-    if (kIsWeb || !Platform.isAndroid) return null;
+    if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) return null;
     try {
       return await _filesChannel.invokeMethod<String>('saveDocument', {
         'bytes': Uint8List.fromList(bytes),
@@ -167,10 +169,10 @@ class LocalFiles {
     }
   }
 
-  /// Отправить текст через системное меню «Поделиться» (Android).
+  /// Отправить текст через системное меню «Поделиться» (Android и iOS).
   /// false - платформа так не умеет или отправка не удалась.
   static Future<bool> shareText(String text) async {
-    if (kIsWeb || !Platform.isAndroid) return false;
+    if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) return false;
     try {
       return await _filesChannel.invokeMethod<bool>('shareText', {
             'text': text,
@@ -245,30 +247,62 @@ class LocalFiles {
   }
 
   /// На Android качаем во временную папку (файл потом уходит в Download),
+  /// на iOS - в `Documents/Downloads` (видима в приложении «Файлы»),
   /// на остальных - сразу в «Загрузки».
   static String defaultDownloadsDir() {
     if (kIsWeb) return 'Downloads';
     try {
-      if (Platform.isAndroid) {
-        return Directory.systemTemp.path;
-      }
-      if (Platform.isLinux) {
-        // XDG_DOWNLOAD_DIR из ~/.config/user-dirs.dirs (бывает «Загрузки»).
-        try {
-          final f = File(join(_home, '.config/user-dirs.dirs'));
-          if (f.existsSync()) {
-            final m = RegExp(
-              r'^XDG_DOWNLOAD_DIR="(.+)"',
-              multiLine: true,
-            ).firstMatch(f.readAsStringSync());
-            if (m != null) return m.group(1)!.replaceAll(r'$HOME', _home);
-          }
-        } catch (_) {}
-      }
-      return join(_home, 'Downloads');
+      return defaultDownloadsDirFor(
+        android: Platform.isAndroid,
+        ios: Platform.isIOS,
+        linux: Platform.isLinux,
+        home: _home,
+        systemTemp: Directory.systemTemp.path,
+        iosDocumentsDir: AppPaths.iosDocumentsDir?.path,
+        configDir: AppPaths.configDir.path,
+      );
     } catch (_) {
       return 'Downloads';
     }
+  }
+
+  @visibleForTesting
+  static String defaultDownloadsDirFor({
+    required bool android,
+    required bool ios,
+    required bool linux,
+    required String home,
+    required String systemTemp,
+    String? iosDocumentsDir,
+    String? configDir,
+  }) {
+    if (android) {
+      return systemTemp;
+    }
+    if (ios) {
+      // Корень контейнера iOS (HOME) закрыт на запись; пишем в Documents/Downloads,
+      // чтобы файлы сразу появлялись в «Файлы → На iPhone → vysh → Downloads».
+      final base = (iosDocumentsDir != null && iosDocumentsDir.isNotEmpty)
+          ? iosDocumentsDir
+          : ((configDir != null && configDir.isNotEmpty)
+                ? configDir
+                : systemTemp);
+      return join(base, 'Downloads');
+    }
+    if (linux) {
+      // XDG_DOWNLOAD_DIR из ~/.config/user-dirs.dirs (бывает «Загрузки»).
+      try {
+        final f = File(join(home, '.config/user-dirs.dirs'));
+        if (f.existsSync()) {
+          final m = RegExp(
+            r'^XDG_DOWNLOAD_DIR="(.+)"',
+            multiLine: true,
+          ).firstMatch(f.readAsStringSync());
+          if (m != null) return m.group(1)!.replaceAll(r'$HOME', home);
+        }
+      } catch (_) {}
+    }
+    return join(home, 'Downloads');
   }
 
   /// Пути, уже отданные передачам в очереди, но ещё не созданные на диске.
@@ -444,7 +478,11 @@ class LocalFiles {
         return;
       }
       _winShellExecuteOpen(path);
-    } else if (Platform.isAndroid) {
+    } else if (Platform.isAndroid || Platform.isIOS) {
+      if (url && Platform.isIOS) {
+        await openUrl(path);
+        return;
+      }
       try {
         await _filesChannel.invokeMethod<bool>('openFile', {'path': path});
       } on PlatformException catch (e) {
@@ -476,7 +514,7 @@ class LocalFiles {
   }
 
   /// Открыть ссылку http(s) в браузере или системном приложении.
-  /// На Android openWithSystem не работает (процессов нет) - ACTION_VIEW.
+  /// На Android и iOS openWithSystem не запускает процессы - используем нативный канал.
   static Future<void> openUrl(String url) async {
     if (kIsWeb) return;
     if (!isSafeHttpUrl(url)) {
@@ -484,7 +522,7 @@ class LocalFiles {
         'detail': 'Unsupported URL scheme',
       });
     }
-    if (Platform.isAndroid) {
+    if (Platform.isAndroid || Platform.isIOS) {
       await _filesChannel.invokeMethod('openUrl', {'url': url});
       return;
     }
@@ -509,9 +547,9 @@ class LocalFiles {
           isDir ? [path] : ['/select,"$path"'],
           mode: ProcessStartMode.detached,
         );
-      } else if (Platform.isAndroid) {
-        // Файловый менеджер открываем через платформенный канал:
-        // Process.start на Android не работает.
+      } else if (Platform.isAndroid || Platform.isIOS) {
+        // Файловый менеджер/шаринг открываем через платформенный канал:
+        // Process.start на Android и iOS не работает.
         await _filesChannel.invokeMethod('revealPath', {'path': path});
       } else if (Platform.isMacOS) {
         final isDir = await Directory(path).exists();
